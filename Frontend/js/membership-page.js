@@ -47,32 +47,31 @@ document.addEventListener("DOMContentLoaded", async () => {
     ],
     premium: [
       ["Everything in Free", true],
-      ["Unlimited blog publishing", false],
-      ["Premium editor themes", false],
-      ["AI writing assistance", false],
-      ["Advanced analytics", false],
-      ["Scheduled publishing", false],
+      ["Premium editor themes — Coming soon", false],
+      ["AI writing assistance — Coming soon", false],
+      ["Advanced analytics — Coming soon", false],
+      ["Scheduled publishing — Coming soon", false],
       ["Premium creator badge", false],
       ["Ad-free experience", false]
     ],
     pro: [
       ["Everything in Premium", true],
-      ["Advanced AI writing tools", false],
-      ["SEO optimization assistant", false],
-      ["Newsletter management", false],
-      ["Custom blog themes", false],
-      ["PDF export", false],
-      ["Priority support", false]
+      ["Advanced AI writing tools — Coming soon", false],
+      ["SEO optimization assistant — Coming soon", false],
+      ["Newsletter management — Coming soon", false],
+      ["Custom blog themes — Coming soon", false],
+      ["PDF export — Coming soon", false],
+      ["Priority support — Coming soon", false]
     ],
     ultra_vip: [
       ["Everything in Pro", true],
-      ["Highest AI usage limits", false],
-      ["Custom domain connection", false],
-      ["Team collaboration", false],
-      ["Multiple author accounts", false],
-      ["Premium portfolio", false],
-      ["VIP support", false],
-      ["Early access to new features", false]
+      ["Highest AI usage limits — Coming soon", false],
+      ["Custom domain connection — Coming soon", false],
+      ["Team collaboration — Coming soon", false],
+      ["Multiple author accounts — Coming soon", false],
+      ["Premium portfolio — Coming soon", false],
+      ["VIP support — Coming soon", false],
+      ["Early access to new features — Coming soon", false]
     ]
   };
   const planIcons = { free: "✎", premium: "✦", pro: "↗", ultra_vip: "♛" };
@@ -110,7 +109,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       <li class="${available ? "" : "feature-planned"}">
         <span class="feature-check" aria-hidden="true">${available ? "✓" : "○"}</span>
         <span>${escapeHtml(label)}</span>
-        ${available ? "" : '<span class="feature-status">Planned</span>'}
+        ${available ? "" : '<span class="feature-status">Coming soon</span>'}
       </li>
     `).join("");
   }
@@ -127,7 +126,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (slug === "pro") classes.push("pro-card");
       if (slug === "ultra_vip") classes.push("vip-card");
 
-      let actionLabel = "Upgrade to Premium";
+      let actionLabel = `Choose ${plan.name}`;
       if (isCurrent) actionLabel = "Current Plan";
       else if (slug === "free") actionLabel = "Start Free";
       else if (slug === "pro") actionLabel = "Upgrade to Pro";
@@ -136,13 +135,13 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       const description = ({
         free: "Start publishing with a calm, focused set of creator essentials.",
-        premium: "A more capable publishing workflow for growing creators.",
-        pro: "A toolkit for creators ready to build a more strategic practice.",
-        ultra_vip: "A premium foundation for ambitious creators and teams."
+        premium: "A more capable publishing workflow for growing creators. Some listed benefits are coming soon.",
+        pro: "A toolkit for creators ready to build a more strategic practice. Listed benefits are coming soon.",
+        ultra_vip: "A premium foundation for ambitious creators and teams. Listed benefits are coming soon."
       })[slug];
 
       return `
-        <article class="${classes.join(" ")}">
+        <article id="${slug.replaceAll("_", "-")}" class="${classes.join(" ")}">
           ${slug === "premium" ? '<span class="pricing-popular">MOST POPULAR</span>' : ""}
           <div class="pricing-card-top">
             <span class="pricing-plan-icon" aria-hidden="true">${planIcons[slug] || "✎"}</span>

@@ -6,14 +6,30 @@
   async function renderPlatformStats() {
     const stats = document.querySelectorAll("[data-platform-stat]");
     if (!stats.length) return;
+    const strip = stats[0].closest(".stats-strip");
     try {
       const data = await api.request("stats");
       stats.forEach((element) => {
         const key = element.dataset.platformStat;
-        if (Object.hasOwn(data, key)) element.textContent = Number(data[key]).toLocaleString();
+        if (Object.hasOwn(data, key) && Number.isFinite(Number(data[key]))) {
+          element.textContent = Number(data[key]).toLocaleString();
+        }
       });
-    } catch (error) {
-      api.notice(error.message, "error");
+      if (strip) strip.setAttribute("aria-busy", "false");
+    } catch {
+      stats.forEach((element) => { element.textContent = "—"; });
+      if (strip) {
+        strip.setAttribute("aria-busy", "false");
+        strip.dataset.statsUnavailable = "true";
+        let note = strip.querySelector("[data-stats-fallback]");
+        if (!note) {
+          note = document.createElement("p");
+          note.dataset.statsFallback = "true";
+          note.className = "stats-fallback";
+          note.textContent = "Community numbers are temporarily unavailable.";
+          strip.append(note);
+        }
+      }
     }
   }
 
