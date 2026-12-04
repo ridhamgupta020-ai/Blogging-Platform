@@ -1,6 +1,7 @@
 # Draftly
 
 A responsive editorial blogging platform built from the existing HTML, CSS, and vanilla JavaScript site, with an Express API and SQLite persistence.
+https://youtu.be/TXyxLvZlJio?si=IB7sIEXp5eQuDlym
 
 ## Requirements
 
