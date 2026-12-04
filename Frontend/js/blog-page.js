@@ -2,9 +2,10 @@
 
 (async function () {
   const api = window.PlatformAPI;
-  const blogId = new URLSearchParams(location.search).get("id");
   const article = document.getElementById("blog");
   if (!article) return;
+  const serverRendered = Boolean(article.dataset.blogId);
+  const blogId = article.dataset.blogId || new URLSearchParams(location.search).get("id");
   if (!blogId || !(/^[0-9]+$/.test(blogId) || /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(blogId))) {
     api.notice("Choose an article from the blog list.", "error", article);
     return;
@@ -19,8 +20,21 @@
     ]);
 
     document.title = `${blog.title} | Draftly`;
+    if (blog.slug && !location.pathname.endsWith(`/blog/${blog.slug}`)) {
+      history.replaceState(null, "", `/blog/${encodeURIComponent(blog.slug)}`);
+    }
     const description = document.querySelector('meta[name="description"]');
     if (description && blog.description) description.content = blog.description;
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (canonical && blog.slug) canonical.href = `${location.origin}/blog/${encodeURIComponent(blog.slug)}`;
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    if (ogTitle) ogTitle.content = `${blog.title} | Draftly`;
+    const ogDescription = document.querySelector('meta[property="og:description"]');
+    if (ogDescription && blog.description) ogDescription.content = blog.description;
+    const ogUrl = document.querySelector('meta[property="og:url"]');
+    if (ogUrl) ogUrl.content = location.href;
+    const ogImage = document.querySelector('meta[property="og:image"]');
+    if (ogImage && blog.coverImage) ogImage.content = blog.coverImage;
     article.replaceChildren();
     if (exportButton) article.append(exportButton);
 
@@ -32,6 +46,10 @@
       const image = document.createElement("img");
       image.src = blog.coverImage;
       image.alt = `Cover image for ${blog.title}`;
+      image.width = 1200;
+      image.height = 675;
+      image.loading = "eager";
+      image.decoding = "async";
       image.className = "article-cover";
       image.addEventListener("error", () => {
         image.replaceWith(createCoverPlaceholder());
@@ -231,15 +249,23 @@
       relatedSection.append(relatedHeading);
       related.forEach((item) => {
         const link = document.createElement("a");
-        link.href = `blog.html?id=${encodeURIComponent(item.id)}`;
+        link.href = item.slug ? `/blog/${encodeURIComponent(item.slug)}` : `blog.html?id=${encodeURIComponent(item.id)}`;
         link.textContent = item.title;
         relatedSection.append(link);
       });
       article.append(relatedSection);
     }
   } catch (error) {
-    article.replaceChildren();
-    api.notice(error.message, "error", article);
+    if (serverRendered) {
+      const notice = document.createElement("p");
+      notice.className = "app-notice error";
+      notice.setAttribute("role", "status");
+      notice.textContent = error.message;
+      article.prepend(notice);
+    } else {
+      article.replaceChildren();
+      api.notice(error.message, "error", article);
+    }
   }
 
   function createCoverPlaceholder() {

@@ -18,7 +18,7 @@
     blogs.forEach((blog) => {
       const link = document.createElement("a");
       link.className = "blog-card";
-      link.href = `blog.html?id=${encodeURIComponent(blog.id)}`;
+      link.href = blog.slug ? `/blog/${encodeURIComponent(blog.slug)}` : `blog.html?id=${encodeURIComponent(blog.id)}`;
       const title = document.createElement("h3");
       title.textContent = blog.title;
       const description = document.createElement("p");

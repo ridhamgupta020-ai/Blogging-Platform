@@ -88,6 +88,8 @@
     media.className = className;
     const image = document.createElement("img");
     image.className = "blog-cover";
+    image.width = 1200;
+    image.height = 675;
     const fallback = "/images/6.jpg";
     const coverUrl = blog.cover_url || blog.coverImage;
     const source = typeof coverUrl === "string" && coverUrl.trim()
@@ -118,7 +120,7 @@
       featured.hidden = true;
       return;
     }
-    featured.href = `blog.html?id=${encodeURIComponent(blog.id)}`;
+    featured.href = blog.slug ? `/blog/${encodeURIComponent(blog.slug)}` : `blog.html?id=${encodeURIComponent(blog.id)}`;
     featured.querySelector(".featured-blog-art")?.replaceChildren(createBlogMedia(blog, "featured-blog-media", true));
     const categoryLabel = featured.querySelector("[data-featured-category]");
     const title = featured.querySelector("[data-featured-title]");
@@ -134,7 +136,7 @@
   function createBlogCard(blog) {
     const link = document.createElement("a");
     link.className = "blog-card";
-    link.href = `blog.html?id=${encodeURIComponent(blog.id)}`;
+    link.href = blog.slug ? `/blog/${encodeURIComponent(blog.slug)}` : `blog.html?id=${encodeURIComponent(blog.id)}`;
     link.append(createBlogMedia(blog, "blog-media"));
     const content = document.createElement("div");
     content.className = "blog-content";
@@ -195,6 +197,15 @@
     if (tag?.value && tag.value !== "all") params.set("tag", tag.value);
     list.setAttribute("aria-busy", "true");
     if (activeFilter) activeFilter.textContent = "Loading articles…";
+    if (!list.childElementCount) {
+      list.replaceChildren(...Array.from({ length: 3 }, () => {
+        const skeleton = document.createElement("div");
+        skeleton.className = "blog-skeleton";
+        skeleton.setAttribute("aria-hidden", "true");
+        skeleton.innerHTML = '<span></span><span></span><span></span>';
+        return skeleton;
+      }));
+    }
     try {
       const result = await api.request(`blogs?${params}`);
       if (currentRequest !== requestId) return;

@@ -117,9 +117,11 @@
       const result = await savePromise;
       blogId = result.blog.id;
       document.getElementById("lastSaved").textContent = new Date(result.blog.updatedAt).toLocaleString();
-      setSaveState(status === "published" ? "Published" : "Saved");
+      setSaveState(status === "published" ? "Published" : "Draft saved");
       if (redirect) {
-        location.href = status === "published" ? `blog.html?id=${blogId}` : "dashboard.html";
+        location.href = status === "published"
+          ? result.blog.slug ? `/blog/${encodeURIComponent(result.blog.slug)}` : `blog.html?id=${blogId}`
+          : "dashboard.html";
       }
     } catch (error) {
       setSaveState(error.message, true);
@@ -240,7 +242,7 @@
   };
 
   document.getElementById("publishBtn").addEventListener("click", () => save("published", true));
-  document.getElementById("saveDraftBtn").addEventListener("click", () => save("draft", true));
+  document.getElementById("saveDraftBtn").addEventListener("click", () => save("draft"));
   document.getElementById("clearDraftBtn").addEventListener("click", () => {
     if (!confirm("Clear this article from the editor? Saved drafts remain in your dashboard.")) return;
     fields.title.value = "";

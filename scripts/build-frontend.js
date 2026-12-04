@@ -15,6 +15,8 @@ const requiredOutput = [
   "js/api.js",
   "js/platform.js",
   "images/1.jpg",
+  "404.html",
+  "site.webmanifest",
   "runtime-config.json"
 ];
 
@@ -50,6 +52,45 @@ for (const directory of ["css", "js", "images"]) {
   fs.cpSync(path.join(source, directory), path.join(output, directory), { recursive: true });
 }
 fs.writeFileSync(path.join(output, "runtime-config.json"), JSON.stringify({ apiBaseUrl: configuredApi }) + "\n");
+
+for (const filename of fs.readdirSync(output).filter((entry) => entry.endsWith(".html"))) {
+  const filePath = path.join(output, filename);
+  let html = fs.readFileSync(filePath, "utf8");
+  const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim() || "Draftly";
+  const description = html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i)?.[1] || "Write and publish stories with Draftly.";
+  const canonicalPath = filename === "index.html" ? "/" : `/${filename}`;
+  const escapeAttribute = (value) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const socialTags = [
+    `<link rel="canonical" href="${canonicalPath}">`,
+    `<meta property="og:title" content="${escapeAttribute(title)}">`,
+    `<meta property="og:description" content="${escapeAttribute(description)}">`,
+    `<meta property="og:url" content="${canonicalPath}">`,
+    '<meta property="og:image" content="/images/draftly-icon.svg">',
+    '<meta property="og:type" content="website">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    `<meta name="twitter:title" content="${escapeAttribute(title)}">`,
+    `<meta name="twitter:description" content="${escapeAttribute(description)}">`,
+    '<meta name="twitter:image" content="/images/draftly-icon.svg">'
+  ].filter((tag) => {
+    if (tag.startsWith("<link rel=\"canonical\"")) return !/<link rel=["']canonical["']/i.test(html);
+    if (tag.startsWith("<meta property=\"og:title\"")) return !/<meta property=["']og:title["']/i.test(html);
+    if (tag.startsWith("<meta property=\"og:description\"")) return !/<meta property=["']og:description["']/i.test(html);
+    if (tag.startsWith("<meta property=\"og:url\"")) return !/<meta property=["']og:url["']/i.test(html);
+    if (tag.startsWith("<meta property=\"og:image\"")) return !/<meta property=["']og:image["']/i.test(html);
+    if (tag.startsWith("<meta property=\"og:type\"")) return !/<meta property=["']og:type["']/i.test(html);
+    if (tag.startsWith("<meta name=\"twitter:card\"")) return !/<meta name=["']twitter:card["']/i.test(html);
+    if (tag.startsWith("<meta name=\"twitter:title\"")) return !/<meta name=["']twitter:title["']/i.test(html);
+    if (tag.startsWith("<meta name=\"twitter:description\"")) return !/<meta name=["']twitter:description["']/i.test(html);
+    return !/<meta name=["']twitter:image["']/i.test(html);
+  });
+  const pwaLinks = [
+    '<link rel="manifest" href="/site.webmanifest">',
+    '<link rel="apple-touch-icon" href="/images/draftly-icon.svg">'
+  ].filter((link) => !html.includes(link)).join("\n  ");
+  const headAdditions = [...socialTags, pwaLinks].filter(Boolean).join("\n  ");
+  if (headAdditions && /<\/head>/i.test(html)) html = html.replace(/<\/head>/i, `  ${headAdditions}\n</head>`);
+  fs.writeFileSync(filePath, html);
+}
 
 const missing = [];
 for (const relativePath of requiredOutput) {

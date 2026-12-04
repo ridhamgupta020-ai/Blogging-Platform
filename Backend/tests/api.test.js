@@ -30,6 +30,26 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
   });
 
   const origin = `http://127.0.0.1:${server.address().port}`;
+  const homeResponse = await fetch(`${origin}/`);
+  assert.equal(homeResponse.status, 200);
+  const homeHtml = await homeResponse.text();
+  assert.match(homeHtml, /<link rel="canonical" href="http:\/\/localhost:3000\/">/);
+  assert.match(homeHtml, /"@type":"WebSite"/);
+  assert.match(homeHtml, /"@type":"Organization"/);
+  assert.match(homeHtml, /free blogging platform for creators/i);
+  assert.match(homeHtml, /class="soft-home"/);
+
+  const robotsResponse = await fetch(`${origin}/robots.txt`);
+  assert.equal(robotsResponse.status, 200);
+  const robots = await robotsResponse.text();
+  assert.match(robots, /Disallow: \/dashboard\.html/);
+  assert.match(robots, /Disallow: \/editor\.html/);
+  assert.match(robots, /Sitemap: http:\/\/localhost:3000\/sitemap\.xml/);
+
+  const legacyExplore = await fetch(`${origin}/blogs.html`);
+  assert.equal(legacyExplore.status, 200);
+  assert.match(await legacyExplore.text(), /id="tagSelect"/);
+
   const usersByEmail = new Map();
   const usersByVerificationToken = new Map();
   function createAuthSession(user) {
@@ -207,7 +227,11 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
   assert.equal(draft.response.status, 201);
   const draftId = draft.payload.blog.id;
   assert.equal(draft.payload.blog.status, "draft");
+  assert.equal(draft.payload.blog.slug, "persistent-draft");
   assert.equal((await request("blogs")).payload.total, 0);
+  const draftSitemap = await fetch(`${origin}/sitemap.xml`);
+  assert.equal(draftSitemap.status, 200);
+  assert.doesNotMatch(await draftSitemap.text(), /persistent-draft/);
 
   const publish = await request(`blogs/${draftId}`, {
     method: "PATCH",
@@ -222,7 +246,37 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
   }, ownerCookie);
   assert.equal(publish.response.status, 200);
   assert.equal(publish.payload.blog.status, "published");
+  assert.equal(publish.payload.blog.slug, "persistent-draft");
   assert.doesNotMatch(publish.payload.blog.content, /<script|onerror=/i);
+
+  const publicListing = await fetch(`${origin}/blogs?q=sqlite`);
+  assert.equal(publicListing.status, 200);
+  const listingHtml = await publicListing.text();
+  assert.match(listingHtml, /<h1>Explore blogs from Draftly creators<\/h1>/);
+  assert.match(listingHtml, /Persistent draft/);
+  assert.match(listingHtml, /href="\/blog\/persistent-draft"/);
+  const filteredListing = await fetch(`${origin}/blogs?tag=sqlite&sort=title-asc`);
+  assert.equal(filteredListing.status, 200);
+  const filteredHtml = await filteredListing.text();
+  assert.match(filteredHtml, /<option value="sqlite" selected>sqlite<\/option>/);
+  assert.match(filteredHtml, /<option value="title-asc" selected>Title A-Z<\/option>/);
+
+  const publicArticle = await fetch(`${origin}/blog/persistent-draft`);
+  assert.equal(publicArticle.status, 200);
+  const articleHtml = await publicArticle.text();
+  assert.match(articleHtml, /<link rel="canonical" href="http:\/\/localhost:3000\/blog\/persistent-draft">/);
+  assert.match(articleHtml, /"@type":"BlogPosting"/);
+  assert.match(articleHtml, /<h1 class="article-title">Persistent draft<\/h1>/);
+  assert.match(articleHtml, /Hello readers\./);
+  const legacyArticle = await fetch(`${origin}/blog.html?id=${draftId}`, { redirect: "manual" });
+  assert.equal(legacyArticle.status, 301);
+  assert.equal(legacyArticle.headers.get("location"), "/blog/persistent-draft");
+
+  const publishedSitemap = await fetch(`${origin}/sitemap.xml`);
+  assert.match(await publishedSitemap.text(), /\/blog\/persistent-draft/);
+  const missingArticle = await fetch(`${origin}/blog/no-such-story`);
+  assert.equal(missingArticle.status, 404);
+  assert.match(await missingArticle.text(), /Page not found/);
 
   const filtered = await request("blogs?q=sqlite&category=Engineering&tag=testing&sort=newest");
   assert.equal(filtered.payload.total, 1);

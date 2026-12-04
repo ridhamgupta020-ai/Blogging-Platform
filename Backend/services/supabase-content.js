@@ -173,6 +173,14 @@ function createSupabaseContent(client, ApiError) {
     return [...new Set((result.data || []).flatMap((row) => Array.isArray(row.tags) ? row.tags : []))].sort((a, b) => a.localeCompare(b));
   }
 
+  async function listSitemapBlogs() {
+    const result = await unwrap(
+      client.from("blogs").select("slug,updated_at").eq("status", "published").order("published_at", { ascending: false }),
+      "Sitemap articles lookup"
+    );
+    return result.data || [];
+  }
+
   async function getBlog(id, { ownerId, publicOnly = true, viewerId } = {}) {
     let request = client.from("blogs").select(BLOG_SELECT).eq("id", id);
     if (ownerId) request = request.eq("author_id", ownerId);
@@ -187,6 +195,16 @@ function createSupabaseContent(client, ApiError) {
     }
     const counts = await loadCounts([found.data], viewerId);
     return mapBlog(found.data, counts.get(id));
+  }
+
+  async function getBlogBySlug(slug) {
+    const found = await unwrap(
+      client.from("blogs").select(BLOG_SELECT).eq("slug", slug).eq("status", "published").maybeSingle(),
+      "Article lookup"
+    );
+    if (!found.data) throw new ApiError(404, "Article not found.");
+    const counts = await loadCounts([found.data]);
+    return mapBlog(found.data, counts.get(found.data.id));
   }
 
   async function getRelated(blog) {
@@ -212,9 +230,10 @@ function createSupabaseContent(client, ApiError) {
     };
     let result;
     if (id) {
-      const existing = await unwrap(client.from("blogs").select("id,author_id,published_at,status").eq("id", id).maybeSingle(), "Article ownership check");
+      const existing = await unwrap(client.from("blogs").select("id,author_id,published_at,status,slug").eq("id", id).maybeSingle(), "Article ownership check");
       if (!existing.data) throw new ApiError(404, "Article not found.");
       if (existing.data.author_id !== authorId) throw new ApiError(403, "You cannot edit this article.");
+      record.slug = existing.data.slug || record.slug;
       if (existing.data.status === "published" && status === "published") record.published_at = existing.data.published_at;
       result = await unwrap(client.from("blogs").update(record).eq("id", id).eq("author_id", authorId).select(BLOG_SELECT).single(), "Article update");
     } else {
@@ -335,7 +354,7 @@ function createSupabaseContent(client, ApiError) {
     if (result.error) { const failure = new ApiError(503, "Subscription could not be saved. Please try again."); failure.cause = result.error; throw failure; }
   }
 
-  return { listBlogs, listCategories, listTags, getBlog, getRelated, saveBlog, deleteBlog, uploadImage, getProfile, upsertProfile, updateProfile, getStats, getDashboardCounts, like, listComments, addComment, editComment, deleteComment, subscribe, mapBlog };
+  return { listBlogs, listCategories, listTags, listSitemapBlogs, getBlog, getBlogBySlug, getRelated, saveBlog, deleteBlog, uploadImage, getProfile, upsertProfile, updateProfile, getStats, getDashboardCounts, like, listComments, addComment, editComment, deleteComment, subscribe, mapBlog };
 }
 
 module.exports = { createSupabaseContent };

@@ -41,11 +41,13 @@
       result.blogs.forEach((blog) => {
       const card = document.createElement("a");
       card.className = "gallery-card";
-      card.href = `blog.html?id=${encodeURIComponent(blog.id)}`;
+      card.href = blog.slug ? `/blog/${encodeURIComponent(blog.slug)}` : `blog.html?id=${encodeURIComponent(blog.id)}`;
       if (blog.cover_url || blog.coverImage) {
         const image = document.createElement("img");
         image.src = blog.cover_url || blog.coverImage;
         image.alt = `Cover image for ${blog.title}`;
+        image.width = 1200;
+        image.height = 675;
         image.loading = "lazy";
         image.decoding = "async";
         card.append(image);

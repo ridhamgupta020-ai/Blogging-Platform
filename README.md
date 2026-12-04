@@ -134,6 +134,22 @@ npm test
 
 The API integration test covers registration and validation, duplicate accounts, persistent sessions, draft/publish/read flows, search filters, content sanitization, likes, comments, newsletter subscriptions, legacy imports, owner authorization, and logout.
 
+## Mobile experience and public-page SEO
+
+The checked-in frontend is static HTML/CSS/JavaScript served from Vercel, with an Express API and the article database on Render. Rather than migrate the existing app to Next.js (which would require replacing the current UI and deployment model), Vercel rewrites the public home, Explore Blogs, and `/blog/:slug` routes to Express. Express returns complete HTML for public articles and the filtered Explore listing, including metadata and structured data; the home page is the existing full HTML page with server-injected SEO metadata. Existing interactive article pages and API features continue to use the current JavaScript and endpoints.
+
+SQLite adds a unique slug column and backfills existing articles at startup. Supabase-backed content already has slugs; updates retain an article’s slug. New links use `/blog/<slug>`, while old `/blog.html?id=<id>` links redirect to the clean URL. Only published articles are rendered publicly or added to `/sitemap.xml`. The static build adds canonical/social tags, manifest links, and the custom 404 document.
+
+Deployment settings to verify:
+
+- Keep the Render service origin in `vercel.json` rewrites aligned with `BACKEND_PUBLIC_URL` in Render. If the backend hostname changes, update both.
+- Set Render `PUBLIC_APP_URL` to the preferred public Vercel/custom-domain origin (no path or trailing slash); this is used for canonical URLs, sitemap URLs, Open Graph URLs, and JSON-LD.
+- Keep Vercel `FRONTEND_API_URL` pointed at the same Render backend. Include the preferred frontend origin in Render `FRONTEND_ORIGIN`.
+- In Vercel Domains, choose one preferred hostname and configure the other hostname (including `www`, if used) to redirect to it. Vercel and Render should both serve HTTPS; Render also redirects forwarded HTTP requests in production.
+- The SQLite slug backfill is automatic and additive. Supabase production content requires the existing blog schema/migrations to be applied before deployment.
+
+For responsive checks, run the app and use Chrome DevTools **Device Toolbar** at 360, 390, and 430 px, then tablet and desktop widths. Check navigation open/close, editor fields and sticky save/publish controls with the on-screen keyboard, dashboard actions, and the Explore search/empty states. Run Lighthouse in mobile mode for Performance, Accessibility, Best Practices, and SEO. For article schema, test a deployed public article URL with Google’s Rich Results Test and inspect `/robots.txt` and `/sitemap.xml`.
+
 ## Main pages
 
 - `Frontend/pages/index.html` — landing page and subscription form

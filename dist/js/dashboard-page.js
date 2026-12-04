@@ -37,7 +37,7 @@
     description.textContent = blog.description || contentText.slice(0, 180) || "No content yet.";
     const status = document.createElement("span");
     status.className = `status-pill ${blog.status}`;
-    status.textContent = blog.status;
+    status.textContent = blog.status === "published" ? "Published" : "Draft";
     headingRow.append(title, status);
     body.append(headingRow, meta, description);
     const taxonomy = document.createElement("div");
@@ -64,7 +64,7 @@
     actions.append(edit);
     if (blog.status === "published") {
       const view = document.createElement("a");
-      view.href = `blog.html?id=${encodeURIComponent(blog.id)}`;
+      view.href = blog.slug ? `/blog/${encodeURIComponent(blog.slug)}` : `blog.html?id=${encodeURIComponent(blog.id)}`;
       view.className = "dashboard-action-btn view";
       view.innerHTML = '<i class="bi bi-box-arrow-up-right" aria-hidden="true"></i><span>View</span>';
       actions.append(view);
@@ -108,6 +108,9 @@
 
   async function loadDashboard() {
     list.setAttribute("aria-busy", "true");
+    if (!list.childElementCount) {
+      list.innerHTML = '<div class="dashboard-skeleton" aria-hidden="true"><span></span><span></span><span></span></div><div class="dashboard-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>';
+    }
     try {
       const result = await api.request("dashboard");
       const displayName = result.user.name || "Creator";
@@ -140,7 +143,7 @@
         const empty = document.createElement("div");
         empty.className = "empty-state dashboard-empty-state";
         const heading = document.createElement("h3");
-        heading.textContent = "No stories yet";
+        heading.textContent = "Start your first blog";
         const message = document.createElement("p");
         message.textContent = "Start writing your first article and share your ideas.";
         const write = document.createElement("a");

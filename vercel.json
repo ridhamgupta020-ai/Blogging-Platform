@@ -3,5 +3,14 @@
   "framework": null,
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/", "destination": "https://blogging-platform-zkur.onrender.com/" },
+    { "source": "/index.html", "destination": "https://blogging-platform-zkur.onrender.com/index.html" },
+    { "source": "/blogs", "destination": "https://blogging-platform-zkur.onrender.com/blogs" },
+    { "source": "/blog.html", "destination": "https://blogging-platform-zkur.onrender.com/blog.html" },
+    { "source": "/blog/:slug", "destination": "https://blogging-platform-zkur.onrender.com/blog/:slug" },
+    { "source": "/sitemap.xml", "destination": "https://blogging-platform-zkur.onrender.com/sitemap.xml" },
+    { "source": "/robots.txt", "destination": "https://blogging-platform-zkur.onrender.com/robots.txt" }
+  ]
 }

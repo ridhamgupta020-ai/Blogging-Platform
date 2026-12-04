@@ -16,6 +16,7 @@ const db = require("./Backend/config/database");
 const supabase = require("./Backend/config/supabase");
 const registerApiRoutes = require("./Backend/routes/api");
 const { createSupabaseContent } = require("./Backend/services/supabase-content");
+const { createPublicPages } = require("./Backend/services/public-pages");
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
@@ -92,6 +93,11 @@ class ApiError extends Error {
 }
 
 const contentStore = supabase.adminClient ? createSupabaseContent(supabase.adminClient, ApiError) : null;
+const publicSiteUrl = process.env.PUBLIC_APP_URL || `http://localhost:${port}`;
+const publicPages = createPublicPages({
+  siteUrl: publicSiteUrl,
+  assetBaseUrl: process.env.BACKEND_PUBLIC_URL || publicSiteUrl
+});
 
 const asyncRoute = (handler) => (req, res, next) => {
   Promise.resolve(handler(req, res, next)).catch(next);
@@ -249,7 +255,11 @@ function sanitizeContent(value) {
     allowedSchemes: ["http", "https", "mailto"],
     allowedSchemesByTag: { img: ["http", "https"] },
     transformTags: {
-      a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer", target: "_blank" })
+      a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer", target: "_blank" }),
+      img: (tagName, attributes) => ({
+        tagName,
+        attribs: { ...attributes, alt: String(attributes.alt || "").trim() || "Article image" }
+      })
     }
   }).trim();
   if (!content) throw new ApiError(400, "Content must include readable text or supported formatting.");
@@ -259,6 +269,7 @@ function sanitizeContent(value) {
 function blogRow(row, viewerId = null) {
   return {
     id: row.id,
+    slug: row.slug,
     title: row.title,
     description: row.description,
     content: row.content,
@@ -303,6 +314,14 @@ app.disable("x-powered-by");
 // session cookies are correctly recognized behind the proxy.
 if (isProduction) app.set("trust proxy", 1);
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+app.use((req, res, next) => {
+  if (!isProduction || req.get("x-forwarded-proto") === "https") return next();
+  const baseUrl = req.path.startsWith("/api/") || req.path.startsWith("/uploads/")
+    ? process.env.BACKEND_PUBLIC_URL
+    : process.env.PUBLIC_APP_URL;
+  if (!baseUrl) return next();
+  return res.redirect(301, `${baseUrl.replace(/\/+$/, "")}${req.originalUrl}`);
+});
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 app.use(allowBrowserRequests);
@@ -389,6 +408,161 @@ app.get("/", (req, res, next) => {
   return res.redirect(302, `/auth/callback?${callbackParams.toString()}`);
 });
 
+app.get("/", (req, res) => {
+  const source = fs.readFileSync(path.join(publicPagesDirectory, "index.html"), "utf8");
+  res.type("html").send(publicPages.renderHome(source));
+});
+
+app.get("/index.html", (req, res) => res.redirect(301, `/${req.url.slice("/index.html".length)}`));
+
+async function getPublicListing({ query = "", category = "", tag = "", sort = "newest", page = 1 } = {}) {
+  const limit = 12;
+  if (contentStore && process.env.NODE_ENV !== "test") {
+    const result = await contentStore.listBlogs({ page, limit, query, category, tag, sort });
+    return { ...result, page, pages: result.pages || 0 };
+  }
+  const where = ["b.status = 'published'"];
+  const values = [];
+  if (query) {
+    const match = `%${query.toLowerCase().replace(/[%_]/g, " ")}%`;
+    where.push("(lower(b.title) LIKE ? OR lower(b.description) LIKE ? OR lower(b.content) LIKE ?)");
+    values.push(match, match, match);
+  }
+  if (category) {
+    where.push("lower(b.category) = lower(?)");
+    values.push(category);
+  }
+  if (tag) {
+    where.push("EXISTS (SELECT 1 FROM json_each(b.tags) WHERE lower(value) = ?)");
+    values.push(tag.toLowerCase());
+  }
+  const whereSql = where.join(" AND ");
+  const total = db.prepare(`SELECT COUNT(*) AS count FROM blogs b WHERE ${whereSql}`).get(...values).count;
+  const orderBy = sort === "title-asc"
+    ? "b.title COLLATE NOCASE ASC,b.id ASC"
+    : sort === "title-desc"
+      ? "b.title COLLATE NOCASE DESC,b.id DESC"
+      : `COALESCE(b.published_at,b.created_at) ${sort === "oldest" ? "ASC" : "DESC"},b.id ${sort === "oldest" ? "ASC" : "DESC"}`;
+  const rows = db.prepare(`
+    SELECT b.id,b.slug,b.title,b.description,b.content,b.cover_image,b.category,b.tags,b.created_at,b.updated_at,b.published_at,
+      u.id AS author_id,u.display_name AS author_name,u.avatar_path AS author_avatar
+    FROM blogs b LEFT JOIN users u ON u.id = b.user_id
+    WHERE ${whereSql}
+    ORDER BY ${orderBy} LIMIT ? OFFSET ?
+  `).all(...values, limit, (page - 1) * limit);
+  const categories = db.prepare("SELECT DISTINCT category FROM blogs WHERE status = 'published' AND category != '' ORDER BY category").all().map((row) => row.category);
+  const tags = db.prepare("SELECT DISTINCT value AS tag FROM blogs, json_each(blogs.tags) WHERE status = 'published' ORDER BY value").all().map((row) => row.tag);
+  return {
+    blogs: rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      description: row.description,
+      excerpt: row.description,
+      content: row.content,
+      coverImage: row.cover_image,
+      category: row.category,
+      tags: JSON.parse(row.tags || "[]"),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      publishedAt: row.published_at,
+      author: { id: row.author_id, name: row.author_name || "Writer", avatar: row.author_avatar }
+    })),
+    categories,
+    tags,
+    total,
+    page,
+    pages: Math.ceil(total / limit)
+  };
+}
+
+app.get("/blogs", asyncRoute(async (req, res) => {
+  const query = text(typeof req.query.q === "string" ? req.query.q : "", "Search", 120);
+  const category = text(typeof req.query.category === "string" ? req.query.category : "", "Category", 80);
+  const tag = text(typeof req.query.tag === "string" ? req.query.tag : "", "Tag", 32).toLowerCase();
+  const sort = ["title-asc", "title-desc", "oldest"].includes(req.query.sort) ? req.query.sort : "newest";
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const listing = await getPublicListing({ query, category, tag, sort, page });
+  res.type("html").send(publicPages.renderExplore({ ...listing, query, category, tag, sort }));
+}));
+
+function sendNotFound(res) {
+  return res.status(404).sendFile(path.join(publicPagesDirectory, "404.html"));
+}
+
+app.get("/blog.html", asyncRoute(async (req, res, next) => {
+  const rawId = typeof req.query.id === "string" ? req.query.id : "";
+  if (contentStore && process.env.NODE_ENV !== "test" && /^[0-9a-f-]{36}$/i.test(rawId)) {
+    const blog = await contentStore.getBlog(rawId, { publicOnly: true });
+    return res.redirect(301, `/blog/${encodeURIComponent(blog.slug)}`);
+  }
+  const id = Number(rawId);
+  if (!Number.isSafeInteger(id) || id < 1) return next(new ApiError(404, "Article not found."));
+  const row = db.prepare("SELECT slug FROM blogs WHERE id = ? AND status = 'published'").get(id);
+  if (!row) return next(new ApiError(404, "Article not found."));
+  return res.redirect(301, `/blog/${encodeURIComponent(row.slug)}`);
+}));
+
+app.get("/blog/:slug", asyncRoute(async (req, res, next) => {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(req.params.slug)) return sendNotFound(res);
+  let blog;
+  let related;
+  if (contentStore && process.env.NODE_ENV !== "test") {
+    try {
+      blog = await contentStore.getBlogBySlug(req.params.slug);
+      related = await contentStore.getRelated(blog);
+    } catch (error) {
+      if (error.status === 404) return sendNotFound(res);
+      throw error;
+    }
+  } else {
+    const row = db.prepare(`
+      SELECT b.*,u.id AS author_id,u.display_name AS author_name,u.avatar_path AS author_avatar
+      FROM blogs b LEFT JOIN users u ON u.id = b.user_id
+      WHERE b.slug = ? AND b.status = 'published'
+    `).get(req.params.slug);
+    if (!row) return sendNotFound(res);
+    blog = {
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      description: row.description,
+      content: row.content,
+      coverImage: row.cover_image,
+      category: row.category,
+      tags: JSON.parse(row.tags || "[]"),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      publishedAt: row.published_at,
+      author: { id: row.author_id, name: row.author_name || "Writer", avatar: row.author_avatar }
+    };
+    related = db.prepare(`
+      SELECT slug,title FROM blogs
+      WHERE status = 'published' AND id != ? AND category = ?
+      ORDER BY published_at DESC LIMIT 3
+    `).all(blog.id, blog.category).map((item) => item);
+  }
+  res.type("html").send(publicPages.renderArticle(blog, related));
+}));
+
+app.get("/sitemap.xml", asyncRoute(async (req, res) => {
+  let blogs;
+  if (contentStore && process.env.NODE_ENV !== "test") {
+    blogs = await contentStore.listSitemapBlogs();
+  } else {
+    blogs = db.prepare("SELECT slug FROM blogs WHERE status = 'published' AND slug IS NOT NULL ORDER BY published_at DESC").all();
+  }
+  res.type("application/xml").send(publicPages.renderSitemap(blogs));
+}));
+
+app.get("/robots.txt", (req, res) => {
+  res.type("text/plain").send(publicPages.renderRobots());
+});
+
+app.get("/404.html", (req, res) => {
+  sendNotFound(res);
+});
+
 app.use(express.static(publicPagesDirectory, { dotfiles: "ignore", index: "index.html" }));
 
 registerApiRoutes(app, {
@@ -398,6 +572,13 @@ registerApiRoutes(app, {
 });
 
 app.use("/api", (req, res, next) => next(new ApiError(404, "API endpoint not found.")));
+
+app.use((req, res, next) => {
+  if (req.path.startsWith("/api/")) return next(new ApiError(404, "API endpoint not found."));
+  res.status(404).sendFile(path.join(publicPagesDirectory, "404.html"), (error) => {
+    if (error && !res.headersSent) res.status(404).type("text").send("Page not found.");
+  });
+});
 
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);

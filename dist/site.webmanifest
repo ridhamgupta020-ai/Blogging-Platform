@@ -1,0 +1,18 @@
+{
+  "name": "Draftly",
+  "short_name": "Draftly",
+  "description": "A calm, free blogging platform for creators.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFFEF0",
+  "theme_color": "#FFFEF0",
+  "icons": [
+    {
+      "src": "/images/draftly-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

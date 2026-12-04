@@ -19,6 +19,27 @@ function validSupabaseId(value) {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+function slugPart(value) {
+  return String(value || "story")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 70) || "story";
+}
+
+function uniqueBlogSlug(title, exceptId) {
+  const base = slugPart(title);
+  let suffix = 1;
+  let candidate = base;
+  while (db.prepare("SELECT id FROM blogs WHERE slug = ? AND id != COALESCE(?, -1)").get(candidate, exceptId || null)) {
+    suffix += 1;
+    candidate = `${base.slice(0, 80 - String(suffix).length - 1)}-${suffix}`;
+  }
+  return candidate;
+}
+
 app.get("/api/health", asyncRoute(async (req, res) => {
   const supabaseStatus = await supabase.checkConnection();
   res.status(supabaseStatus.connected ? 200 : supabaseStatus.configured ? 503 : 200).json({
@@ -657,9 +678,9 @@ app.post("/api/blogs", requireAuth, asyncRoute(async (req, res, next) => {
       return res.status(201).json({ blog });
     }
     const result = db.prepare(`
-      INSERT INTO blogs (user_id, title, description, content, cover_image, category, tags, status, published_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'published' THEN datetime('now') ELSE NULL END)
-    `).run(req.user.id, title, description, content, coverImage || null, category, JSON.stringify(tags), status, status);
+      INSERT INTO blogs (user_id, title, slug, description, content, cover_image, category, tags, status, published_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'published' THEN datetime('now') ELSE NULL END)
+    `).run(req.user.id, title, uniqueBlogSlug(title), description, content, coverImage || null, category, JSON.stringify(tags), status, status);
     const row = db.prepare(`${blogSelect} WHERE b.id = ?`).get(req.user.id, result.lastInsertRowid);
     res.status(201).json({ blog: blogRow(row, req.user.id) });
   } catch (error) {

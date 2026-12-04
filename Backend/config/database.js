@@ -172,6 +172,30 @@ if (!userColumns.some((column) => column.name === "supabase_user_id")) {
 }
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_supabase_user_id_idx ON users(supabase_user_id) WHERE supabase_user_id IS NOT NULL");
 
+const blogColumns = db.pragma("table_info(blogs)");
+if (!blogColumns.some((column) => column.name === "slug")) {
+  db.exec("ALTER TABLE blogs ADD COLUMN slug TEXT");
+}
+const slugify = (value) => String(value || "story")
+  .normalize("NFKD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, "-")
+  .replace(/^-|-$/g, "")
+  .slice(0, 70) || "story";
+const missingSlugs = db.prepare("SELECT id, title FROM blogs WHERE slug IS NULL OR slug = ''").all();
+const setSlug = db.prepare("UPDATE blogs SET slug = ? WHERE id = ?");
+const usedSlugs = new Set(db.prepare("SELECT slug FROM blogs WHERE slug IS NOT NULL AND slug != ''").all().map((row) => row.slug));
+for (const blog of missingSlugs) {
+  const base = slugify(blog.title);
+  let slug = `${base}-${blog.id}`;
+  let suffix = 2;
+  while (usedSlugs.has(slug)) slug = `${base}-${blog.id}-${suffix++}`;
+  setSlug.run(slug, blog.id);
+  usedSlugs.add(slug);
+}
+db.exec("CREATE UNIQUE INDEX IF NOT EXISTS blogs_slug_idx ON blogs(slug)");
+
 const planRows = [
   { slug: "free", name: "Free", price_inr: 0, description: "For new writers getting started.", recommended: 0 },
   { slug: "premium", name: "Premium", price_inr: 500, description: "Unlimited publishing with premium workflows.", recommended: 1 },

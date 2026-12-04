@@ -67,6 +67,40 @@
     }
   }
 
+  function ensurePrimaryNavigation() {
+    document.querySelectorAll(".nav-links,.nav-group,.profile-nav,header nav").forEach((nav) => {
+      const anchors = [...nav.querySelectorAll("a")];
+      const routeFor = (anchor) => {
+        try { return new URL(anchor.getAttribute("href"), location.href).pathname; } catch { return ""; }
+      };
+      const explore = anchors.find((anchor) =>
+        ["/blogs", "/blogs.html"].includes(routeFor(anchor)) || anchor.textContent.trim().toLowerCase() === "blogs"
+      );
+      if (explore) {
+        explore.href = "/blogs";
+        explore.textContent = "Explore Blogs";
+      } else {
+        addLink(nav, "Explore Blogs", "/blogs");
+      }
+      if (!anchors.some((anchor) => routeFor(anchor).endsWith("/dashboard.html"))) addLink(nav, "Dashboard", "/dashboard.html");
+      if (!anchors.some((anchor) => routeFor(anchor).endsWith("/editor.html"))) addLink(nav, "Write", "/editor.html", "write-entry");
+    });
+  }
+
+  function addLink(nav, label, href, className = "") {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = label;
+    if (className) link.className = className;
+    if (nav.tagName === "UL" || nav.tagName === "OL") {
+      const item = document.createElement("li");
+      item.append(link);
+      nav.append(item);
+    } else {
+      nav.append(link);
+    }
+  }
+
   document.addEventListener("click", async (event) => {
     const hamburger = event.target.closest(".hamburger");
     if (hamburger) {
@@ -143,6 +177,7 @@
     }
   }, true);
 
+  ensurePrimaryNavigation();
   renderAuth();
   renderPlatformStats();
 })();
