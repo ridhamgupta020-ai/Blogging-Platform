@@ -1,7 +1,11 @@
 # Draftly
 
 A responsive editorial blogging platform built from the existing HTML, CSS, and vanilla JavaScript site, with an Express API and SQLite persistence.
-https://youtu.be/TXyxLvZlJio?si=IB7sIEXp5eQuDlym
+## Demo video
+
+[![Watch the Draftly demo on YouTube](https://img.youtube.com/vi/TXyxLvZlJio/hqdefault.jpg)](https://www.youtube.com/watch?v=TXyxLvZlJio)
+
+▶️ [Watch the demo on YouTube](https://www.youtube.com/watch?v=TXyxLvZlJio)
 
 ## Requirements
 
