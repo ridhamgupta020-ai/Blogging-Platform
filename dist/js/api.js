@@ -37,9 +37,13 @@
   }
 
   async function request(url, options = {}) {
-    const path = url.startsWith("/api/") || url.startsWith("/uploads/")
-      ? url
-      : `/api/${url.replace(/^\/+/, "")}`;
+    const rawPath = String(url || "").trim();
+    const isUpload = /^\/?uploads\//.test(rawPath);
+    const endpoint = rawPath
+      .replace(/^\/+/, "")
+      .replace(/^(?:api\/)+/i, "")
+      .replace(/^api$/i, "");
+    const path = isUpload ? `/${rawPath.replace(/^\/+/, "")}` : `/api/${endpoint}`;
     async function send(retryCsrf = false) {
       const apiBase = await apiBasePromise;
       const headers = new Headers(options.headers || {});

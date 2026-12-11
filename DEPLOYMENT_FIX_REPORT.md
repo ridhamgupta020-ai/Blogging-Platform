@@ -2,88 +2,76 @@
 
 ## Root Cause
 
-The Vercel build failed because `npm run build` intentionally required `process.env.FRONTEND_API_URL` when the `VERCEL` environment variable was present, but the Vercel project did not have that build-time variable configured. The previous error was:
+Vercel builds do not receive `.env.example`, and deployment settings are not automatically copied from local files. `scripts/build-frontend.js` read `process.env.FRONTEND_API_URL` directly, and the Vercel project environment did not provide that variable. The build script did not load `.env`; `dotenv.config()` ran only in `server.js`, which is not part of the static build command. Dotenv's default behavior preserves existing environment values unless explicitly configured to override them.
 
-```text
-Set FRONTEND_API_URL in Vercel to the deployed Render backend origin.
-```
+The prior build code treated the missing variable as fatal. The project already identifies the deployed Render backend as `https://blogging-platform-zkur.onrender.com`, so the build now uses that validated public origin as the Vercel default. An explicit Vercel `FRONTEND_API_URL` remains the override for Preview and Production.
 
-The build code also needed clearer distinction between local HTTP origins and Vercel production HTTPS origins.
-
-## Implemented Fixes
+## Files Updated
 
 | File | Change |
 |---|---|
-| `scripts/build-frontend.js` | Added testable `validateFrontendApi` validation, trailing-slash normalization, Vercel missing-variable errors, production HTTPS enforcement and localhost restrictions. |
-| `scripts/build-frontend.test.js` | Added missing, invalid, valid HTTPS and local HTTP URL tests. |
-| `package.json` | Included build-configuration tests in `npm test` and coverage runs. |
-| `Frontend/js/api.js` | Already centralizes API paths and runtime configuration; it continues to use `/api` once per request. |
-| `Frontend/js/membership-page.js` | Changed direct backend fetches to `PlatformAPI.request` so the configured backend origin is used consistently. |
-| `server.js` | Production session and CSRF cookies use `Secure` and `SameSite=None`; CORS additionally accepts `PUBLIC_APP_URL` plus `FRONTEND_ORIGIN`. |
-| `Backend/routes/api.js` | Logout clears session and CSRF cookies with the production cookie policy. |
-| `.env.example` | Documented one production/local `FRONTEND_API_URL` variable and removed the conflicting duplicate entry. |
-| `README.md` | Added exact Vercel and Render environment-variable configuration steps. |
-| `vercel.json` | Confirmed install/build/output settings. Existing public-route rewrites must remain synchronized with `BACKEND_PUBLIC_URL`. |
+| `scripts/build-frontend.js` | Loads local `.env` without overriding existing process variables; uses the real Render origin only when Vercel has no explicit override; retains HTTPS/origin validation and localhost rejection. Logs only whether the variable is present and whether the known default is used. |
+| `scripts/build-frontend.test.js` | Tests config consistency, missing, invalid, valid, normalized, environment override and local values. |
+| `Frontend/js/api.js` | Normalizes endpoint prefixes to exactly one `/api` segment and continues using `dist/runtime-config.json` as the API origin. |
+| `Frontend/js/membership-page.js` | Routes membership API calls through the central API client so the configured origin is honored. |
+| `server.js` | Allows `PUBLIC_APP_URL` and `FRONTEND_ORIGIN` for credentialed CORS; production session/CSRF cookies remain `Secure` and `SameSite=None`. |
+| `Backend/routes/api.js` | Clears cookies with the same production cross-origin attributes. |
+| `.env.example` | Keeps localhost for local development and clarifies that Vercel's public origin is not a secret. |
+| `README.md` | Documents exact Vercel variables, build settings and Render CORS/auth configuration. |
+| `package.json` | Includes build configuration tests in `npm test`. |
 
-## Build Behavior
+`vercel.json` already specifies `npm ci`, `npm run build` and `dist`. It routes the public Render-served pages through the actual backend host. The Vercel dashboard Root Directory is not represented in this file; it must remain `.`.
 
-Local build without `FRONTEND_API_URL` uses same-origin API paths.
+## Environment and API Behavior
 
-Local build with:
+- Explicit `FRONTEND_API_URL` always wins; values can differ between Preview and Production.
+- If unset in a Vercel build, the configured public backend origin is `https://blogging-platform-zkur.onrender.com`.
+- Without Vercel and without the variable, local builds use same-origin API requests.
+- Local development may use `http://localhost:3000`.
+- Vercel rejects localhost, HTTP non-local URLs, credentials, paths, query strings, fragments, and `/api` suffixes.
+- A single trailing slash is normalized.
+- The frontend API helper combines the origin and exactly one `/api` prefix.
+- `dist/runtime-config.json` stores only the public `apiBaseUrl`. No Supabase secret or `SESSION_SECRET` is written to the frontend build.
+- Diagnostic output logs variable presence/source, not credentials or secret values.
 
-```text
-http://localhost:3000
-```
-
-is valid and writes that origin to `dist/runtime-config.json`.
-
-Vercel build requires:
-
-```text
-https://your-actual-render-service.onrender.com
-```
-
-An origin containing `/api`, a path, query, fragment or credentials is rejected. `localhost` is rejected in Vercel mode.
-
-## Test Results
+## Verification
 
 - `npm ci`: passed
-- `npm test`: 6 tests passed
-- Frontend build: passed
-- Vercel-mode valid HTTPS build: passed
-- Vercel-mode validation unit tests: passed
-- Dependency audit: 0 vulnerabilities
+- `npm test`: 9 tests passed (2 backend integration tests and 7 build configuration tests)
+- `npm run build`: passed
+- Build with `FRONTEND_API_URL=https://blogging-platform-zkur.onrender.com`: passed
+- Vercel build with the same actual Render URL: passed
+- Missing Vercel override: uses the configured Render default
+- Invalid Vercel localhost override: rejected
+- Dependency audit: 0 known vulnerabilities
 
-The test suite is not a live Vercel deployment verification.
+Live checks:
 
-## Required Vercel Dashboard Configuration
+- Render `GET /api/health`: HTTP 200; Supabase reports configured and connected.
+- CORS preflight from the previously documented Vercel hostname `https://blogging-platform-frontend-5w4j.vercel.app`: HTTP 403, not allowlisted by the live backend.
+- That hostname currently returns Vercel `DEPLOYMENT_NOT_FOUND`, so it cannot be confirmed as the active frontend origin. The exact current Vercel domain must be obtained from the project owner/dashboard before fixing the live CORS allowlist.
 
-1. Open the Draftly Vercel project.
-2. Select **Settings -> Environment Variables**.
-3. Add `FRONTEND_API_URL`.
-4. Set it to the actual public HTTPS Render service origin, not `localhost` and not a URL ending in `/api`.
-5. Select Production and any Preview environments that should call the backend.
-6. Confirm the project settings:
-   - Root Directory: `.`
-   - Install Command: `npm ci`
-   - Build Command: `npm run build`
-   - Output Directory: `dist`
-   - Node.js: 22.x
-7. Redeploy from the Vercel dashboard.
+No Vercel or Render dashboard changes were made, and no deployment was performed.
 
-Do not place Supabase secret keys or `SESSION_SECRET` in Vercel variables.
+## Manual Vercel Configuration
 
-## Required Render Configuration
+1. In Vercel open the project **Settings -> Environment Variables**.
+2. Add `FRONTEND_API_URL` with value `https://blogging-platform-zkur.onrender.com`.
+3. Apply it to Production and Preview (or choose per-environment origins). The build uses this value as a fallback if omitted, but explicit configuration is recommended.
+4. Confirm Root Directory `.`, Install Command `npm ci`, Build Command `npm run build`, Output Directory `dist`, and Node.js `22.x`.
+5. Redeploy to apply environment changes.
 
-Set:
+Do not add Supabase secret keys, `SESSION_SECRET`, or database credentials to Vercel.
+
+## Manual Render Configuration
+
+Set the following in Render's private environment settings:
 
 - `NODE_ENV=production`
-- `PUBLIC_APP_URL` to the deployed Vercel origin
-- `BACKEND_PUBLIC_URL` to the deployed Render HTTPS origin
-- `FRONTEND_ORIGIN` to the deployed Vercel origin
-- `SESSION_SECRET` to a stable random value of at least 32 characters
-- `SUPABASE_URL`
-- `SUPABASE_PUBLISHABLE_KEY`
-- `SUPABASE_SECRET_KEY`
+- `BACKEND_PUBLIC_URL=https://blogging-platform-zkur.onrender.com`
+- `PUBLIC_APP_URL=<actual deployed Vercel origin>`
+- `FRONTEND_ORIGIN=<actual deployed Vercel origin>` (comma-separated if multiple)
+- `SESSION_SECRET=<stable random value of at least 32 characters>`
+- Supabase backend variables (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`)
 
-The actual Render and Vercel origins must match the CORS allowlist and redirect configuration.
+The current Vercel project origin must be identified, then set identically in Render `PUBLIC_APP_URL` and `FRONTEND_ORIGIN` and in Supabase Auth's allowed redirect URLs. Production browser sessions require HTTPS credentialed CORS and `Secure; HttpOnly; SameSite=None` cookies. No live deployment is claimed.

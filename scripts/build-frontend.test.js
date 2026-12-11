@@ -1,45 +1,76 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const test = require("node:test");
 const { validateFrontendApi } = require("./build-frontend");
 
-test("missing FRONTEND_API_URL is rejected on Vercel", () => {
-  assert.throws(
-    () => validateFrontendApi("", { VERCEL: "1" }),
-    /Missing FRONTEND_API_URL/
+test("configured Vercel backend matches Render deployment configuration", () => {
+  const vercel = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "..", "vercel.json"), "utf8"),
+  );
+  const render = fs.readFileSync(
+    path.join(__dirname, "..", "render.yaml"),
+    "utf8",
+  );
+  const origin = "https://blogging-platform-zkur.onrender.com";
+  assert.ok(
+    vercel.rewrites.some((rewrite) =>
+      rewrite.destination.startsWith(`${origin}/`),
+    ),
+  );
+  assert.ok(render.includes(`value: ${origin}`));
+  assert.equal(validateFrontendApi("", { VERCEL: "1" }), origin);
+});
+
+test("missing FRONTEND_API_URL uses the configured deployed Render origin on Vercel", () => {
+  assert.equal(
+    validateFrontendApi("", { VERCEL: "1" }),
+    "https://blogging-platform-zkur.onrender.com",
   );
 });
 
 test("invalid FRONTEND_API_URL values are rejected", () => {
   assert.throws(
     () => validateFrontendApi("not-a-url", { VERCEL: "1" }),
-    /Invalid FRONTEND_API_URL/
+    /Invalid FRONTEND_API_URL/,
   );
   assert.throws(
     () => validateFrontendApi("https://api.example.com/api", { VERCEL: "1" }),
-    /backend origin only/
+    /backend origin only/,
   );
   assert.throws(
     () => validateFrontendApi("http://api.example.com", { VERCEL: "1" }),
-    /must use HTTPS/
+    /must use HTTPS/,
   );
   assert.throws(
     () => validateFrontendApi("http://localhost:3000", { VERCEL: "1" }),
-    /localhost/
+    /localhost/,
   );
 });
 
 test("valid HTTPS origins are normalized on Vercel", () => {
   assert.equal(
     validateFrontendApi("https://api.example.onrender.com/", { VERCEL: "1" }),
-    "https://api.example.onrender.com"
+    "https://api.example.onrender.com",
+  );
+});
+
+test("explicit Vercel environment values override the deployment default", () => {
+  assert.equal(
+    validateFrontendApi("https://api-preview.example.com/", { VERCEL: "1" }),
+    "https://api-preview.example.com",
   );
 });
 
 test("localhost is allowed for local builds", () => {
   assert.equal(
     validateFrontendApi("http://localhost:3000/", {}),
-    "http://localhost:3000"
+    "http://localhost:3000",
   );
+});
+
+test("missing local environment value remains same-origin", () => {
+  assert.equal(validateFrontendApi("", {}), "");
 });
