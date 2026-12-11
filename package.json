@@ -8,10 +8,15 @@
   },
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js",
+    "dev": "node --watch server.js",
     "build": "node scripts/build-frontend.js",
     "build:frontend": "node scripts/build-frontend.js",
-    "test": "node --test Backend/tests/*.test.js"
+    "test": "node --test Backend/tests/*.test.js",
+    "test:coverage": "node --experimental-test-coverage --test Backend/tests/*.test.js",
+    "lint": "eslint server.js Backend scripts",
+    "format": "prettier --write server.js Backend scripts",
+    "migrate:supabase:dry-run": "node scripts/migrate-sqlite-to-supabase.js",
+    "migrate:supabase": "node scripts/migrate-sqlite-to-supabase.js --apply"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -25,5 +30,9 @@
     "helmet": "^8.1.0",
     "multer": "^2.0.2",
     "sanitize-html": "^2.17.0"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "prettier": "^3.10.2"
   }
 }

@@ -313,7 +313,24 @@ app.disable("x-powered-by");
 // Render terminates HTTPS at its proxy. Trust its forwarded protocol so secure
 // session cookies are correctly recognized behind the proxy.
 if (isProduction) app.set("trust proxy", 1);
-app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+app.use(helmet({
+  crossOriginEmbedderPolicy: false,
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      baseUri: ["'none'"],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'none'"],
+      formAction: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
+      fontSrc: ["'self'", "https://cdn.jsdelivr.net", "data:"],
+      imgSrc: ["'self'", "data:", "blob:", "https:"],
+      connectSrc: ["'self'", "https:"]
+    }
+  },
+  referrerPolicy: { policy: "strict-origin-when-cross-origin" }
+}));
 app.use((req, res, next) => {
   if (!isProduction || req.get("x-forwarded-proto") === "https") return next();
   const baseUrl = req.path.startsWith("/api/") || req.path.startsWith("/uploads/")
@@ -335,11 +352,45 @@ app.use(session({
   rolling: true,
   cookie: {
     httpOnly: true,
-    sameSite: isProduction ? "none" : "lax",
+    sameSite: "lax",
     secure: isProduction,
     maxAge: 14 * 24 * 60 * 60 * 1000
   }
 }));
+
+function csrfToken(req) {
+  if (!req.session.csrfToken) req.session.csrfToken = crypto.randomBytes(32).toString("base64url");
+  return req.session.csrfToken;
+}
+
+app.get("/api/csrf", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const token = csrfToken(req);
+  res.cookie("draftly.csrf", token, {
+    httpOnly: false,
+    sameSite: "lax",
+    secure: isProduction,
+    maxAge: 14 * 24 * 60 * 60 * 1000,
+    path: "/"
+  });
+  res.json({ csrfToken: token });
+});
+
+app.use("/api", (req, res, next) => {
+  if (!["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) return next();
+  const supplied = req.get("x-csrf-token");
+  const cookieToken = (req.headers.cookie || "")
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("draftly.csrf="))
+    ?.slice("draftly.csrf=".length);
+  const sessionToken = req.session.csrfToken;
+  const validToken = sessionToken || cookieToken;
+  if (!supplied || !validToken || supplied !== validToken) {
+    return next(new ApiError(403, "Invalid or missing CSRF token."));
+  }
+  return next();
+});
 
 const sessionRefreshes = new Map();
 app.use((req, res, next) => {
@@ -503,7 +554,7 @@ app.get("/blog.html", asyncRoute(async (req, res, next) => {
   return res.redirect(301, `/blog/${encodeURIComponent(row.slug)}`);
 }));
 
-app.get("/blog/:slug", asyncRoute(async (req, res, next) => {
+app.get("/blog/:slug", asyncRoute(async (req, res, _next) => {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(req.params.slug)) return sendNotFound(res);
   let blog;
   let related;
