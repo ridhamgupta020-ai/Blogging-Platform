@@ -399,8 +399,9 @@ app.post("/api/auth/logout", asyncRoute(async (req, res) => {
   await new Promise((resolve, reject) => {
     req.session.destroy((error) => error ? reject(error) : resolve());
   });
-  res.clearCookie("blog.sid", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
-  res.clearCookie("draftly.csrf", { httpOnly: false, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
+  const cookieSameSite = process.env.NODE_ENV === "production" ? "none" : "lax";
+  res.clearCookie("blog.sid", { httpOnly: true, sameSite: cookieSameSite, secure: process.env.NODE_ENV === "production", path: "/" });
+  res.clearCookie("draftly.csrf", { httpOnly: false, sameSite: cookieSameSite, secure: process.env.NODE_ENV === "production", path: "/" });
   res.json({ success: true });
 }));
 

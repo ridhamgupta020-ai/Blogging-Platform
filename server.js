@@ -133,7 +133,11 @@ const allowBrowserRequests = (req, res, next) => {
 
   try {
     const parsedOrigin = new URL(origin);
-    const allowedOrigins = (process.env.FRONTEND_ORIGIN || "").split(",").map((value) => {
+    const configuredOrigins = [
+      process.env.FRONTEND_ORIGIN || "",
+      process.env.PUBLIC_APP_URL || ""
+    ].join(",");
+    const allowedOrigins = configuredOrigins.split(",").map((value) => {
       try { return new URL(value.trim()).origin; } catch { return ""; }
     }).filter(Boolean);
     const sameOrigin = parsedOrigin.origin === `${req.protocol}://${req.get("host")}`;
@@ -352,7 +356,7 @@ app.use(session({
   rolling: true,
   cookie: {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: isProduction ? "none" : "lax",
     secure: isProduction,
     maxAge: 14 * 24 * 60 * 60 * 1000
   }
@@ -368,7 +372,7 @@ app.get("/api/csrf", (req, res) => {
   const token = csrfToken(req);
   res.cookie("draftly.csrf", token, {
     httpOnly: false,
-    sameSite: "lax",
+    sameSite: isProduction ? "none" : "lax",
     secure: isProduction,
     maxAge: 14 * 24 * 60 * 60 * 1000,
     path: "/"

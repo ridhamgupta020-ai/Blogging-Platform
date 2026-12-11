@@ -166,6 +166,50 @@ For responsive checks, run the app and use Chrome DevTools **Device Toolbar** at
 - `Frontend/pages/login.html` and `Frontend/pages/signup.html` — account flows
 - `Frontend/pages/legal.html` — privacy, service, and affiliate disclosures
 
+## Vercel frontend API configuration
+
+Set `FRONTEND_API_URL` in Vercel as a build-time environment variable:
+
+1. Open the Vercel project.
+2. Open **Settings -> Environment Variables**.
+3. Add `FRONTEND_API_URL`.
+4. Set the value to the Render backend origin only, including scheme but excluding `/api` and any path:
+
+```text
+https://your-actual-render-service.onrender.com
+```
+
+Do not add a trailing slash or an endpoint such as `/api/blogs`. The build script normalizes one trailing slash and writes the origin to `dist/runtime-config.json`. Vercel builds require HTTPS; `http://localhost:3000` is accepted only for local builds and is rejected when `VERCEL=1`.
+
+Use these Vercel project settings:
+
+- Root Directory: `.`
+- Install Command: `npm ci`
+- Build Command: `npm run build`
+- Output Directory: `dist`
+- Node.js: 22.x
+
+For local frontend builds:
+
+```sh
+FRONTEND_API_URL=http://localhost:3000 npm run build
+```
+
+## Render CORS and authentication configuration
+
+Set these private Render environment variables:
+
+- `NODE_ENV=production`
+- `SESSION_SECRET=<stable random value of at least 32 characters>`
+- `PUBLIC_APP_URL=https://your-vercel-domain`
+- `BACKEND_PUBLIC_URL=https://your-render-service.onrender.com`
+- `FRONTEND_ORIGIN=https://your-vercel-domain`
+- the Supabase URL, publishable key and secret key
+
+`FRONTEND_ORIGIN` may contain multiple comma-separated origins. The backend also allows `PUBLIC_APP_URL`. Production session cookies require HTTPS and use `Secure; HttpOnly; SameSite=None` for credentialed cross-origin browser requests. Use same-site custom domains for improved cookie reliability.
+
+Never put `SESSION_SECRET`, Supabase secret keys or database credentials in Vercel environment variables or frontend build configuration.
+
 ## Quality and migration commands
 
 ```sh

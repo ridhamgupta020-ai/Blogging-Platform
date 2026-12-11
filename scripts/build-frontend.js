@@ -8,7 +8,7 @@ const source = path.join(root, "Frontend");
 // Build output must be anchored to this repository, not whichever directory
 // the deploy runner happens to use as its current working directory.
 const output = path.resolve(__dirname, "..", "dist");
-const configuredApi = (process.env.FRONTEND_API_URL || "").trim().replace(/\/$/, "");
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 const requiredOutput = [
   "index.html",
   "css/style.css",
@@ -20,29 +20,48 @@ const requiredOutput = [
   "runtime-config.json"
 ];
 
-console.log(`[build] working directory: ${process.cwd()}`);
-console.log(`[build] repository root: ${root}`);
-console.log(`[build] absolute output directory: ${output}`);
+function validateFrontendApi(value, env = process.env) {
+  const raw = String(value || "").trim();
+  if (env.VERCEL && !raw) {
+    throw new Error("Missing FRONTEND_API_URL: add it in Vercel Project Settings -> Environment Variables, set to the HTTPS origin of the deployed Render backend (for example, https://api.example.com), then redeploy.");
+  }
+  if (!raw) return "";
 
-if (process.env.VERCEL && path.resolve(process.cwd()) !== root) {
-  throw new Error(`Set Vercel Root Directory to the repository root (${root}); build ran from ${process.cwd()}.`);
-}
-
-if (process.env.VERCEL && !configuredApi) {
-  throw new Error("Set FRONTEND_API_URL in Vercel to the deployed Render backend origin.");
-}
-
-if (configuredApi) {
   let parsed;
-  try { parsed = new URL(configuredApi); } catch { throw new Error("FRONTEND_API_URL must be a valid absolute URL."); }
-  if (parsed.pathname !== "/" || parsed.search || parsed.hash) throw new Error("FRONTEND_API_URL must be the backend origin only, without a path or query.");
-  if (process.env.VERCEL && ["localhost", "127.0.0.1"].includes(parsed.hostname)) {
-    throw new Error("FRONTEND_API_URL must point to the deployed backend on Vercel, not localhost.");
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error("Invalid FRONTEND_API_URL: expected an absolute origin such as https://api.example.onrender.com, without /api, a path, query string or fragment.");
   }
-  if (parsed.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(parsed.hostname)) {
-    throw new Error("FRONTEND_API_URL must use HTTPS outside local development.");
+  if (parsed.username || parsed.password) {
+    throw new Error("Invalid FRONTEND_API_URL: credentials are not allowed.");
   }
+  if (parsed.pathname !== "/" || parsed.search || parsed.hash) {
+    throw new Error("Invalid FRONTEND_API_URL: use the backend origin only, for example https://api.example.onrender.com (no path, /api suffix, query or fragment).");
+  }
+  const isLocal = LOCAL_HOSTS.has(parsed.hostname);
+  if (env.VERCEL && isLocal) {
+    throw new Error("Invalid FRONTEND_API_URL for Vercel: localhost is allowed only for local development; set the deployed Render HTTPS origin.");
+  }
+  if (parsed.protocol !== "https:" && !isLocal) {
+    throw new Error("Invalid FRONTEND_API_URL: production backend origins must use HTTPS.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Invalid FRONTEND_API_URL: only HTTP for localhost or HTTPS for production is supported.");
+  }
+  return parsed.origin;
 }
+
+function buildFrontend(env = process.env) {
+  console.log(`[build] working directory: ${process.cwd()}`);
+  console.log(`[build] repository root: ${root}`);
+  console.log(`[build] absolute output directory: ${output}`);
+
+  if (env.VERCEL && path.resolve(process.cwd()) !== root) {
+    throw new Error(`Set Vercel Root Directory to the repository root (${root}); build ran from ${process.cwd()}.`);
+  }
+
+  const configuredApi = validateFrontendApi(env.FRONTEND_API_URL, env);
 
 // Clear only the output directory before copying; nothing removes dist after build.
 fs.rmSync(output, { recursive: true, force: true });
@@ -103,3 +122,10 @@ if (missing.length) {
 }
 
 console.log(`Frontend built to ${output}${configuredApi ? ` with API ${new URL(configuredApi).origin}` : " using same-origin API paths"}.`);
+}
+
+if (require.main === module) {
+  buildFrontend();
+}
+
+module.exports = { validateFrontendApi, buildFrontend };
