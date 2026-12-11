@@ -33,7 +33,7 @@
       if (Array.isArray(parsed)) return parsed.filter(Number.isInteger);
       if (parsed && Array.isArray(parsed.manual)) return parsed.manual.filter(Number.isInteger);
       return [];
-    } catch (error) {
+    } catch {
       return [];
     }
   }
@@ -43,7 +43,7 @@
       const raw = localStorage.getItem(key);
       if (raw === null) return fallback;
       return raw === "true";
-    } catch (error) {
+    } catch {
       return fallback;
     }
   }
@@ -51,7 +51,7 @@
   function persistArray(key, value) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
-    } catch (error) {
+    } catch {
       return;
     }
   }
@@ -59,7 +59,7 @@
   function persistBoolean(key, value) {
     try {
       localStorage.setItem(key, String(Boolean(value)));
-    } catch (error) {
+    } catch {
       return;
     }
   }

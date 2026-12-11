@@ -779,8 +779,8 @@ app.get("/api/blogs", asyncRoute(async (req, res) => {
   const where = ["b.status = 'published'"];
   const values = [];
   if (query) {
-    where.push("(lower(b.title) LIKE ? OR lower(b.description) LIKE ? OR lower(b.content) LIKE ? OR lower(b.tags) LIKE ?)");
-    const match = `%${query}%`;
+    where.push("(lower(b.title) LIKE ? ESCAPE '!' OR lower(b.description) LIKE ? ESCAPE '!' OR lower(b.content) LIKE ? ESCAPE '!' OR lower(b.tags) LIKE ? ESCAPE '!')");
+    const match = `%${query.replace(/[!%_]/g, "!$&")}%`;
     values.push(match, match, match, match);
   }
   if (category) {
@@ -835,6 +835,23 @@ app.get("/api/blogs/:id", asyncRoute(async (req, res, next) => {
     ORDER BY b.published_at DESC LIMIT 3
   `).all(req.session.userId || 0, id, row.category, row.tags);
   res.json({ blog: blogRow(row, req.session.userId || null), related: related.map((item) => blogRow(item, req.session.userId || null)) });
+}));
+
+app.get("/api/blogs/:id/engagement", asyncRoute(async (req, res, next) => {
+  if (useSupabaseContent) {
+    requireSupabaseId(req.params.id, "article");
+    return res.json(await contentStore.getEngagement(req.params.id, viewerId(req)));
+  }
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return next(new ApiError(400, "Invalid article."));
+  const blog = db.prepare("SELECT id FROM blogs WHERE id = ? AND status = 'published'").get(id);
+  if (!blog) return next(new ApiError(404, "Article not found."));
+  const likes = db.prepare("SELECT COUNT(*) AS count FROM likes WHERE blog_id = ?").get(id).count;
+  const comments = db.prepare("SELECT COUNT(*) AS count FROM comments WHERE blog_id = ?").get(id).count;
+  const liked = req.session.userId
+    ? Boolean(db.prepare("SELECT 1 FROM likes WHERE blog_id = ? AND user_id = ?").get(id, req.session.userId))
+    : false;
+  res.json({ likeCount: likes, commentCount: comments, liked });
 }));
 
 app.post("/api/blogs", requireAuth, asyncRoute(async (req, res, next) => {

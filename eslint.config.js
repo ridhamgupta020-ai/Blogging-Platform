@@ -33,5 +33,50 @@ module.exports = [
       "no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],
       "no-undef": "error"
     }
+  },
+  {
+    files: ["Frontend/js/**/*.js"],
+    languageOptions: {
+      sourceType: "script",
+      globals: {
+        alert: "readonly",
+        atob: "readonly",
+        btoa: "readonly",
+        cancelAnimationFrame: "readonly",
+        clearInterval: "readonly",
+        clearTimeout: "readonly",
+        confirm: "readonly",
+        document: "readonly",
+        DOMParser: "readonly",
+        Element: "readonly",
+        Event: "readonly",
+        fetch: "readonly",
+        File: "readonly",
+        FormData: "readonly",
+        Headers: "readonly",
+        history: "readonly",
+        Image: "readonly",
+        IntersectionObserver: "readonly",
+        KeyboardEvent: "readonly",
+        location: "readonly",
+        localStorage: "readonly",
+        matchMedia: "readonly",
+        MouseEvent: "readonly",
+        MutationObserver: "readonly",
+        navigator: "readonly",
+        performance: "readonly",
+        prompt: "readonly",
+        requestAnimationFrame: "readonly",
+        screen: "readonly",
+        sessionStorage: "readonly",
+        setInterval: "readonly",
+        setTimeout: "readonly",
+        TextDecoder: "readonly",
+        TextEncoder: "readonly",
+        URL: "readonly",
+        URLSearchParams: "readonly",
+        window: "readonly"
+      }
+    }
   }
 ];

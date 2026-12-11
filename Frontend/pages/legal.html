@@ -22,7 +22,7 @@
     <h1>Disclosures</h1>
     <section class="profile-card" id="privacy">
       <h2>Privacy</h2>
-      <p>Account information and articles are stored in the platform's SQLite database. Passwords are stored as bcrypt hashes. Authentication uses an HTTP-only, same-site session cookie. Uploaded images are stored on the server. Newsletter subscriptions are stored so the platform can manage its subscriber list.</p>
+      <p>Authentication is handled by Supabase Auth. Published content and newsletter subscriptions are stored in Supabase; application sessions, account mappings, and membership records are stored in the platform's SQLite database. The server uses HTTP-only session cookies and CSRF protection. Passwords managed by Supabase Auth are not stored in the frontend.</p>
       <p>This project does not currently send email campaigns or use third-party analytics. Newsletter signup stores your email but does not send a confirmation or marketing email.</p>
     </section>
     <section class="profile-card" id="terms">

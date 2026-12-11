@@ -6,6 +6,17 @@
   if (!article) return;
   const serverRendered = Boolean(article.dataset.blogId);
   const blogId = article.dataset.blogId || new URLSearchParams(location.search).get("id");
+  const progress = document.getElementById("progress");
+  if (progress) {
+    const updateProgress = () => {
+      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      const percentage = scrollable > 0 ? Math.min(100, Math.max(0, window.scrollY / scrollable * 100)) : 0;
+      progress.style.width = `${percentage}%`;
+    };
+    window.addEventListener("scroll", updateProgress, { passive: true });
+    window.addEventListener("resize", updateProgress, { passive: true });
+    updateProgress();
+  }
   if (!blogId || !(/^[0-9]+$/.test(blogId) || /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(blogId))) {
     api.notice("Choose an article from the blog list.", "error", article);
     return;

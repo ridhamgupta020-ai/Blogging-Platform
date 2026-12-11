@@ -506,9 +506,9 @@ async function getPublicListing({ query = "", category = "", tag = "", sort = "n
   const where = ["b.status = 'published'"];
   const values = [];
   if (query) {
-    const match = `%${query.toLowerCase().replace(/[%_]/g, " ")}%`;
-    where.push("(lower(b.title) LIKE ? OR lower(b.description) LIKE ? OR lower(b.content) LIKE ?)");
-    values.push(match, match, match);
+    const match = `%${query.toLowerCase().replace(/[!%_]/g, "!$&")}%`;
+    where.push("(lower(b.title) LIKE ? ESCAPE '!' OR lower(b.description) LIKE ? ESCAPE '!' OR lower(b.content) LIKE ? ESCAPE '!' OR lower(b.tags) LIKE ? ESCAPE '!')");
+    values.push(match, match, match, match);
   }
   if (category) {
     where.push("lower(b.category) = lower(?)");
@@ -567,6 +567,10 @@ app.get("/blogs", asyncRoute(async (req, res) => {
   const listing = await getPublicListing({ query, category, tag, sort, page });
   res.type("html").send(publicPages.renderExplore({ ...listing, query, category, tag, sort }));
 }));
+
+app.get("/blogs.html", (req, res) => {
+  res.redirect(301, req.originalUrl.replace(/^\/blogs\.html/, "/blogs"));
+});
 
 function sendNotFound(res) {
   return res.status(404).sendFile(path.join(publicPagesDirectory, "404.html"));

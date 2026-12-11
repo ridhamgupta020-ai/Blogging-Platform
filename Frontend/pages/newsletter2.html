@@ -17,19 +17,22 @@
 <!-- NAV -->
 <nav class="navbar">
   <div class="logo"><a class="draftly-logo" href="/"><img src="/images/draftly-logo-dark.svg" alt="Draftly" height="36"></a></div>
-  <ul class="nav-links" id="navLinks"><li><a href="index.html">Home</a></li><li><a href="blogs.html">Blogs</a></li><li><a href="Features.html">Features</a></li><li><a href="about.html">About</a></li><li><a href="Contact.html">Contact</a></li><li class="write-entry"><a href="editor.html">Write</a></li></ul>
-  <div class="hamburger" onclick="toggleMenu()">☰</div>
+  <ul class="nav-links" id="navLinks"><li><a href="index.html">Home</a></li><li><a href="blogs.html">Blogs</a></li><li><a href="Features.html">Features</a></li><li><a href="about.html">About</a></li><li><a href="Contact.html">Contact</a></li><li class="write-entry"><a href="editor.html">Write</a></li><li id="authArea"></li></ul>
+  <button class="hamburger" type="button" aria-controls="navLinks" aria-expanded="false" aria-label="Toggle navigation">☰</button>
 </nav>
 
+<main>
 <!-- NEWSLETTER -->
 <section class="newsletter-bar">
   <h2>Don't miss my next email.</h2>
   <p>I send a daily-ish newsletter with growth and income tips.</p>
 
   <form class="newsletter-form">
-    <input placeholder="First Name">
-    <input type="email" placeholder="Email">
-    <button>SUBSCRIBE</button>
+    <label class="sr-only" for="newsletterName">First name</label>
+    <input id="newsletterName" name="name" type="text" placeholder="First Name" autocomplete="given-name">
+    <label class="sr-only" for="newsletterEmail">Email address</label>
+    <input id="newsletterEmail" name="email" type="email" placeholder="Email" autocomplete="email" required>
+    <button type="submit">SUBSCRIBE</button>
   </form>
 </section>
 
@@ -60,10 +63,10 @@
   </aside>
 
 </div>
+</main>
 
 <!-- FLOATING UI -->
 <a class="vault-btn" href="signup.html">Join the Vault</a>
-<button class="scroll-top" type="button" aria-label="Back to top">↑</button>
 
 <footer class="site-footer shared-footer">
   <div class="footer-top">
@@ -75,12 +78,6 @@
   <div class="footer-bottom"><p>© 2026 Draftly</p><button class="scroll-top" type="button" aria-label="Back to top">↑</button></div>
 </footer>
 
-<script>
-function toggleMenu(){
-  const nav=document.getElementById("navLinks");
-  nav.style.display = nav.style.display==="flex" ? "none" : "flex";
-}
-</script>
 <script src="/js/api.js"></script>
 <script src="/js/platform.js"></script>
 </body>

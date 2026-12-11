@@ -207,6 +207,25 @@ function createSupabaseContent(client, ApiError, imageExtension) {
     return mapBlog(found.data, counts.get(id));
   }
 
+  async function getEngagement(id, viewerId) {
+    const found = await unwrap(
+      client.from("blogs").select("id,status").eq("id", id).eq("status", "published").maybeSingle(),
+      "Article lookup"
+    );
+    if (!found.data) throw new ApiError(404, "Article not found.");
+    const [counts, viewerLikes] = await Promise.all([
+      unwrap(client.rpc("get_blog_engagement_counts", { blog_ids: [id] }), "Article engagement lookup"),
+      viewerId
+        ? unwrap(client.from("likes").select("blog_id").eq("user_id", viewerId).eq("blog_id", id).maybeSingle(), "Your like lookup")
+        : Promise.resolve({ data: null })
+    ]);
+    return {
+      likeCount: Number(counts.data?.[0]?.likes) || 0,
+      commentCount: Number(counts.data?.[0]?.comments) || 0,
+      liked: Boolean(viewerLikes.data)
+    };
+  }
+
   async function getBlogBySlug(slug) {
     const found = await unwrap(
       client.from("blogs").select(BLOG_SELECT).eq("slug", slug).eq("status", "published").maybeSingle(),
@@ -376,7 +395,7 @@ function createSupabaseContent(client, ApiError, imageExtension) {
     if (result.error) { const failure = new ApiError(503, "Subscription could not be saved. Please try again."); failure.cause = result.error; throw failure; }
   }
 
-  return { listBlogs, listCategories, listTags, listSitemapBlogs, getBlog, getBlogBySlug, getRelated, saveBlog, deleteBlog, uploadImage, getProfile, upsertProfile, updateProfile, getStats, getDashboardCounts, like, listComments, addComment, editComment, deleteComment, subscribe, submitContact, mapBlog };
+  return { listBlogs, listCategories, listTags, listSitemapBlogs, getBlog, getEngagement, getBlogBySlug, getRelated, saveBlog, deleteBlog, uploadImage, getProfile, upsertProfile, updateProfile, getStats, getDashboardCounts, like, listComments, addComment, editComment, deleteComment, subscribe, submitContact, mapBlog };
 }
 
 module.exports = { createSupabaseContent };

@@ -4,6 +4,9 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/blogs.html", "destination": "/blogs", "permanent": true }
+  ],
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://blogging-platform-zkur.onrender.com/api/:path*" },
     { "source": "/auth/:path*", "destination": "https://blogging-platform-zkur.onrender.com/auth/:path*" },

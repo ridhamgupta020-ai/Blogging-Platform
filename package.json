@@ -13,7 +13,7 @@
     "build:frontend": "node scripts/build-frontend.js",
     "test": "node --test Backend/tests/*.test.js scripts/*.test.js",
     "test:coverage": "node --experimental-test-coverage --test Backend/tests/*.test.js scripts/*.test.js",
-    "lint": "eslint server.js Backend scripts",
+    "lint": "eslint server.js Backend scripts Frontend/js",
     "format": "prettier --write server.js Backend scripts",
     "migrate:supabase:dry-run": "node scripts/migrate-sqlite-to-supabase.js",
     "migrate:supabase": "node scripts/migrate-sqlite-to-supabase.js --apply"
