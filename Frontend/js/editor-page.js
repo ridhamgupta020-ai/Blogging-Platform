@@ -21,7 +21,7 @@
     return;
   }
   if (!user) {
-    location.href = `login.html?next=${encodeURIComponent(`editor.html${location.search}`)}`;
+    location.href = `/login.html?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
     return;
   }
 
@@ -32,7 +32,8 @@
   let coverImage = null;
   let saveTimer;
   let savePromise = null;
-  let previewWasShown = false;
+  let isPublishing = false;
+  let isClearing = false;
   const state = document.getElementById("saveState");
   const previewModal = document.getElementById("previewModal");
   const previewBody = document.getElementById("previewBody");
@@ -90,6 +91,8 @@
   }
 
   async function save(status = "draft", redirect = false) {
+    window.clearTimeout(saveTimer);
+    saveTimer = null;
     if (!fields.title.value.trim()) {
       if (status === "published") {
         api.notice("Add a title before publishing.", "error");
@@ -105,34 +108,39 @@
       return;
     }
 
-    if (savePromise) await savePromise;
-    const submit = document.getElementById(status === "published" ? "publishBtn" : "saveDraftBtn");
-    if (submit) submit.disabled = true;
-    setSaveState(status === "published" ? "Publishing…" : "Saving…");
-    savePromise = api.request(blogId ? `blogs/${blogId}` : "blogs", {
-      method: blogId ? "PATCH" : "POST",
-      body: payload(status)
-    });
+    if (isPublishing || isClearing) return;
+    if (status === "published") isPublishing = true;
     try {
+      if (savePromise) await savePromise.catch(() => {});
+      const submit = document.getElementById(status === "published" ? "publishBtn" : "saveDraftBtn");
+      if (submit) submit.disabled = true;
+      setSaveState(status === "published" ? "Publishing…" : "Saving…");
+      savePromise = api.request(blogId ? `blogs/${blogId}` : "blogs", {
+        method: blogId ? "PATCH" : "POST",
+        body: payload(status)
+      });
       const result = await savePromise;
       blogId = result.blog.id;
       document.getElementById("lastSaved").textContent = new Date(result.blog.updatedAt).toLocaleString();
       setSaveState(status === "published" ? "Published" : "Draft saved");
       if (redirect) {
         location.href = status === "published"
-          ? result.blog.slug ? `/blog/${encodeURIComponent(result.blog.slug)}` : `blog.html?id=${blogId}`
-          : "dashboard.html";
+          ? result.blog.slug ? `/blog/${encodeURIComponent(result.blog.slug)}` : `/blog.html?id=${encodeURIComponent(blogId)}`
+          : "/dashboard.html";
       }
     } catch (error) {
       setSaveState(error.message, true);
       api.notice(error.message, "error");
+      if (status === "published") isPublishing = false;
     } finally {
       savePromise = null;
+      const submit = document.getElementById(status === "published" ? "publishBtn" : "saveDraftBtn");
       if (submit) submit.disabled = false;
     }
   }
 
   function scheduleSave() {
+    if (isPublishing || isClearing) return;
     setSaveState("Unsaved changes");
     updateStats();
     window.clearTimeout(saveTimer);
@@ -243,8 +251,12 @@
 
   document.getElementById("publishBtn").addEventListener("click", () => save("published", true));
   document.getElementById("saveDraftBtn").addEventListener("click", () => save("draft"));
-  document.getElementById("clearDraftBtn").addEventListener("click", () => {
+  document.getElementById("clearDraftBtn").addEventListener("click", async () => {
     if (!confirm("Clear this article from the editor? Saved drafts remain in your dashboard.")) return;
+    isClearing = true;
+    window.clearTimeout(saveTimer);
+    saveTimer = null;
+    if (savePromise) await savePromise.catch(() => {});
     fields.title.value = "";
     fields.description.value = "";
     fields.category.value = "";
@@ -253,9 +265,10 @@
     setCover(null);
     fields.coverInput.value = "";
     blogId = null;
-    if (currentId) history.replaceState(null, "", "editor.html");
+    if (currentId) history.replaceState(null, "", "/editor.html");
     setSaveState("Cleared");
     updateStats();
+    isClearing = false;
   });
   document.getElementById("previewBtn").addEventListener("click", () => {
     previewBody.replaceChildren();
@@ -269,7 +282,7 @@
       previewBody.append(image);
     }
     const content = document.createElement("div");
-    content.innerHTML = fields.content.innerHTML;
+    content.append(sanitizePreview(fields.content.innerHTML));
     previewBody.append(content);
     previewModal.hidden = false;
   });
@@ -297,9 +310,7 @@
 
   if (blogId) {
     try {
-      const { blogs } = await api.request("dashboard");
-      const blog = blogs.find((entry) => entry.id === blogId);
-      if (!blog) throw new Error("Article not found in your account.");
+      const { blog } = await api.request(`profile/blogs/${encodeURIComponent(blogId)}`);
       fields.title.value = blog.title;
       fields.description.value = blog.description;
       fields.category.value = blog.category;
@@ -314,5 +325,46 @@
     }
   } else {
     updateStats();
+  }
+
+  function sanitizePreview(html) {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    const allowed = new Set([
+      "A", "B", "BLOCKQUOTE", "BR", "CODE", "DIV", "EM", "FIGCAPTION",
+      "FIGURE", "H1", "H2", "H3", "H4", "HR", "I", "IMG", "LI", "OL",
+      "P", "PRE", "S", "SPAN", "STRONG", "U", "UL"
+    ]);
+    const blocked = new Set(["IFRAME", "OBJECT", "EMBED", "SCRIPT", "STYLE", "SVG", "MATH"]);
+    for (const element of [...template.content.querySelectorAll("*")]) {
+      if (blocked.has(element.tagName)) {
+        element.remove();
+        continue;
+      }
+      if (!allowed.has(element.tagName)) {
+        element.replaceWith(...element.childNodes);
+        continue;
+      }
+      for (const attribute of [...element.attributes]) {
+        if (attribute.name.toLowerCase().startsWith("on")) {
+          element.removeAttribute(attribute.name);
+          continue;
+        }
+        if (["href", "src"].includes(attribute.name.toLowerCase())) {
+          try {
+            const target = new URL(attribute.value, location.origin);
+            if (!["http:", "https:", "mailto:"].includes(target.protocol) ||
+                (element.tagName === "IMG" && target.protocol === "mailto:")) {
+              element.removeAttribute(attribute.name);
+            }
+          } catch {
+            element.removeAttribute(attribute.name);
+          }
+        } else if (!["alt", "class", "height", "rel", "target", "title", "width"].includes(attribute.name.toLowerCase())) {
+          element.removeAttribute(attribute.name);
+        }
+      }
+    }
+    return template.content;
   }
 })();

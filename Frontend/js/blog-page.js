@@ -14,33 +14,40 @@
   const exportButton = article.querySelector(".export");
   exportButton?.addEventListener("click", () => window.print());
   try {
-    const [{ blog, related }, { comments }] = await Promise.all([
-      api.request(`blogs/${encodeURIComponent(blogId)}`),
+    const [articleResult, { comments }] = await Promise.all([
+      serverRendered
+        ? api.request(`blogs/${encodeURIComponent(blogId)}/engagement`).then((engagement) => ({
+          blog: { id: blogId, ...engagement },
+          related: []
+        }))
+        : api.request(`blogs/${encodeURIComponent(blogId)}`),
       api.request(`blogs/${encodeURIComponent(blogId)}/comments`)
     ]);
+    const { blog, related } = articleResult;
 
-    document.title = `${blog.title} | Draftly`;
-    if (blog.slug && !location.pathname.endsWith(`/blog/${blog.slug}`)) {
-      history.replaceState(null, "", `/blog/${encodeURIComponent(blog.slug)}`);
-    }
-    const description = document.querySelector('meta[name="description"]');
-    if (description && blog.description) description.content = blog.description;
-    const canonical = document.querySelector('link[rel="canonical"]');
-    if (canonical && blog.slug) canonical.href = `${location.origin}/blog/${encodeURIComponent(blog.slug)}`;
-    const ogTitle = document.querySelector('meta[property="og:title"]');
-    if (ogTitle) ogTitle.content = `${blog.title} | Draftly`;
-    const ogDescription = document.querySelector('meta[property="og:description"]');
-    if (ogDescription && blog.description) ogDescription.content = blog.description;
-    const ogUrl = document.querySelector('meta[property="og:url"]');
-    if (ogUrl) ogUrl.content = location.href;
-    const ogImage = document.querySelector('meta[property="og:image"]');
-    if (ogImage && blog.coverImage) ogImage.content = blog.coverImage;
-    article.replaceChildren();
-    if (exportButton) article.append(exportButton);
+    if (!serverRendered) {
+      document.title = `${blog.title} | Draftly`;
+      if (blog.slug && !location.pathname.endsWith(`/blog/${blog.slug}`)) {
+        history.replaceState(null, "", `/blog/${encodeURIComponent(blog.slug)}`);
+      }
+      const description = document.querySelector('meta[name="description"]');
+      if (description && blog.description) description.content = blog.description;
+      const canonical = document.querySelector('link[rel="canonical"]');
+      if (canonical && blog.slug) canonical.href = `${location.origin}/blog/${encodeURIComponent(blog.slug)}`;
+      const ogTitle = document.querySelector('meta[property="og:title"]');
+      if (ogTitle) ogTitle.content = `${blog.title} | Draftly`;
+      const ogDescription = document.querySelector('meta[property="og:description"]');
+      if (ogDescription && blog.description) ogDescription.content = blog.description;
+      const ogUrl = document.querySelector('meta[property="og:url"]');
+      if (ogUrl) ogUrl.content = location.href;
+      const ogImage = document.querySelector('meta[property="og:image"]');
+      if (ogImage && blog.coverImage) ogImage.content = blog.coverImage;
+      article.replaceChildren();
+      if (exportButton) article.append(exportButton);
 
-    const printContent = document.createElement("div");
-    printContent.className = "article-print-content";
-    article.append(printContent);
+      const printContent = document.createElement("div");
+      printContent.className = "article-print-content";
+      article.append(printContent);
 
     if (blog.coverImage) {
       const image = document.createElement("img");
@@ -65,7 +72,7 @@
     const meta = document.createElement("div");
     meta.className = "meta";
     const author = document.createElement("a");
-    author.href = `profile.html?user=${encodeURIComponent(blog.author.id)}`;
+    author.href = `/profile.html?user=${encodeURIComponent(blog.author.id)}`;
     author.textContent = blog.author.name;
     const date = document.createElement("span");
     date.textContent = new Date(blog.publishedAt || blog.createdAt).toLocaleDateString();
@@ -90,16 +97,23 @@
     content.innerHTML = blog.content;
     printContent.append(content);
 
-    if (Array.isArray(blog.tags) && blog.tags.length) {
-      const tags = document.createElement("div");
-      tags.className = "tags";
-      blog.tags.forEach((value) => {
-        const tag = document.createElement("span");
-        tag.textContent = `#${value}`;
-        tags.append(tag);
-      });
-      printContent.append(tags);
+      if (Array.isArray(blog.tags) && blog.tags.length) {
+        const tags = document.createElement("div");
+        tags.className = "tags";
+        blog.tags.forEach((value) => {
+          const tag = document.createElement("span");
+          tag.textContent = `#${value}`;
+          tags.append(tag);
+        });
+        printContent.append(tags);
+      }
     }
+
+    const internalLinks = article.querySelector(".article-internal-links");
+    const mountInteractiveSection = (section) => {
+      if (serverRendered && internalLinks) article.insertBefore(section, internalLinks);
+      else article.append(section);
+    };
 
     const actions = document.createElement("div");
     actions.className = "article-actions";
@@ -133,7 +147,7 @@
       }
     });
     actions.append(like, share);
-    article.append(actions);
+    mountInteractiveSection(actions);
 
     const commentSection = document.createElement("section");
     commentSection.className = "comments-section";
@@ -166,7 +180,7 @@
     const commentList = document.createElement("div");
     commentList.className = "comment-list";
     commentSection.append(commentForm, commentList);
-    article.append(commentSection);
+    mountInteractiveSection(commentSection);
 
     function renderComments() {
       commentHeading.textContent = `Comments (${comments.length})`;
@@ -241,7 +255,7 @@
     }
     renderComments();
 
-    if (related.length) {
+    if (!serverRendered && related.length) {
       const relatedSection = document.createElement("section");
       relatedSection.className = "related-articles";
       const relatedHeading = document.createElement("h2");
@@ -249,7 +263,7 @@
       relatedSection.append(relatedHeading);
       related.forEach((item) => {
         const link = document.createElement("a");
-        link.href = item.slug ? `/blog/${encodeURIComponent(item.slug)}` : `blog.html?id=${encodeURIComponent(item.id)}`;
+        link.href = item.slug ? `/blog/${encodeURIComponent(item.slug)}` : `/blog.html?id=${encodeURIComponent(item.id)}`;
         link.textContent = item.title;
         relatedSection.append(link);
       });

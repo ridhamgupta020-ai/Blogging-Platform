@@ -53,22 +53,22 @@
   </div>
 
   <!-- RIGHT FORM -->
-  <form class="contact-form" id="contact-form" onsubmit="submitForm(event)">
+  <form class="contact-form" id="contact-form" aria-describedby="contactStatus">
     <h2>Send a Message</h2>
 
     <div class="field">
       <label for="contactName">Your Name</label>
-      <input id="contactName" type="text" placeholder="Your name" required>
+      <input id="contactName" type="text" placeholder="Your name" maxlength="80" autocomplete="name" required>
     </div>
 
     <div class="field">
       <label for="contactEmail">Email Address</label>
-      <input id="contactEmail" type="email" placeholder="you@example.com" required>
+      <input id="contactEmail" type="email" placeholder="you@example.com" maxlength="254" autocomplete="email" required>
     </div>
 
     <div class="field">
       <label for="contactMessage">Message</label>
-      <textarea id="contactMessage" placeholder="How can we help?" required></textarea>
+      <textarea id="contactMessage" placeholder="How can we help?" maxlength="5000" required></textarea>
     </div>
 
     <button type="submit">Send Message</button>
@@ -89,60 +89,8 @@
   <div class="footer-bottom"><p>© 2026 Draftly</p><button class="scroll-top" type="button" aria-label="Back to top">↑</button></div>
 </footer>
 
-<script>
-function submitForm(e) {
-  e.preventDefault();
-  alert("Message sent successfully!");
-}
-/* =========================
-   CONTACT FORM LOGIC
-========================= */
-
-function submitForm(e) {
-  e.preventDefault();
-
-  const name = document.querySelector('input[type="text"]').value.trim();
-  const email = document.querySelector('input[type="email"]').value.trim();
-  const message = document.querySelector('textarea').value.trim();
-
-  if (!name || !email || !message) {
-    alert("Please fill all fields");
-    return;
-  }
-
-  if (!validateEmail(email)) {
-    alert("Please enter a valid email");
-    return;
-  }
-
-  // Save message locally (optional)
-  const messages = JSON.parse(localStorage.getItem("contactMessages")) || [];
-
-  messages.unshift({
-    id: Date.now(),
-    name,
-    email,
-    message,
-    date: new Date().toLocaleString()
-  });
-
-  localStorage.setItem("contactMessages", JSON.stringify(messages));
-
-  alert("Message saved in this browser. No email was sent.");
-
-  // Reset form
-  document.querySelector("form").reset();
-}
-
-/* =========================
-   EMAIL VALIDATION
-========================= */
-function validateEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-
-</script>
 <script src="/js/api.js"></script>
+<script src="/js/contact-page.js"></script>
 <script src="/js/platform.js"></script>
 </body>
 </html>

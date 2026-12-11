@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="Log in to Draftly to manage drafts and publish articles.">
+  <title>Login | Draftly</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <meta property="og:title" content="Login | Draftly">
+  <meta property="og:description" content="Log in to Draftly to manage drafts and publish articles.">
+  <meta name="theme-color" content="#171717">
+  <link rel="icon" href="/images/draftly-icon.svg" type="image/svg+xml">
+  <link rel="canonical" href="/login.html">
+  <meta property="og:url" content="/login.html">
+  <meta property="og:image" content="/images/draftly-icon.svg">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Login | Draftly">
+  <meta name="twitter:description" content="Log in to Draftly to manage drafts and publish articles.">
+  <meta name="twitter:image" content="/images/draftly-icon.svg">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="apple-touch-icon" href="/images/draftly-icon.svg">
+</head>
+<body>
+  <main class="layout">
+    <section class="side" aria-label="Platform details">
+      <div>
+        <p class="brand"><a class="draftly-logo" href="/" aria-label="Draftly home"><img src="/images/draftly-logo-dark.svg" alt="Draftly" height="36"></a></p>
+        <h1>Welcome back. Publish your next idea today.</h1>
+        <p>Sign in to manage drafts, edit existing posts, and track your growth dashboard.</p>
+
+        <ul class="benefits">
+          <li><span class="dot"></span><span>Fast writing workflow with clean editing tools.</span></li>
+          <li><span class="dot"></span><span>Simple publishing and content management.</span></li>
+          <li><span class="dot"></span><span>Easy access to your blog analytics dashboard.</span></li>
+        </ul>
+      </div>
+
+      <aside class="extra-card" aria-label="Writing workflow">
+        <h3>Your next idea starts here</h3>
+        <p>Sign in to pick up a saved draft, publish a new article, or review your writing profile.</p>
+        <p>New here? Create an account with an email address you control.</p>
+      </aside>
+    </section>
+
+    <section class="panel">
+      <h2>Login</h2>
+      <p class="subtitle">Enter your credentials to continue to your dashboard.</p>
+
+      <a class="google-auth-button" href="/auth/google" data-google-auth>
+        <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/>
+          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94a11.05 11.05 0 0 1-4.8 7.24l7.73 6C44.38 38.05 46.98 31.95 46.98 24.55Z"/>
+          <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1 0-9.18l-7.98-6.19a23.9 23.9 0 0 0 0 21.56l7.98-6.19Z"/>
+          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.89 2.3-8.17 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/>
+        </svg>
+        <span>Continue with Google</span>
+      </a>
+      <div class="google-auth-divider" aria-hidden="true"><span>or</span></div>
+
+      <form id="loginForm" novalidate>
+        <div>
+          <label for="loginEmail">Email</label>
+          <div class="input-wrap">
+            <input id="loginEmail" name="email" type="email" placeholder="name@example.com" autocomplete="email" required>
+          </div>
+        </div>
+
+        <div>
+          <label for="loginPassword">Password</label>
+          <div class="input-wrap">
+            <input id="loginPassword" name="password" type="password" placeholder="Enter password" autocomplete="current-password" required>
+            <button type="button" class="toggle-pass" id="togglePassword" aria-label="Show password">SHOW</button>
+          </div>
+        </div>
+
+        <div class="row">
+          <label class="remember" for="rememberEmail">
+            <input id="rememberEmail" type="checkbox">
+            Remember email
+          </label>
+          <a href="forgot-password.html" class="helper-link">Forgot password?</a>
+        </div>
+
+        <button id="loginBtn" class="submit" type="submit">Login</button>
+        <p id="status" class="status" aria-live="polite"></p>
+        <p class="register-prompt">New here? <a href="signup.html" class="helper-link">Create account</a></p>
+      </form>
+
+      <p class="footer">
+        Back to <a href="index.html">Home</a>
+      </p>
+    </section>
+  </main>
+
+<!-- <footer class="site-footer shared-footer">
+  <div class="footer-top">
+    <div class="footer-col brand-col"><a class="draftly-wordmark" href="/" aria-label="Draftly home"><span>Draftly</span></a><p>Draft it. Publish it. Grow it.</p><div class="footer-social" aria-label="Community links"><a href="Contact.html">Get in touch</a><a href="newsletter.html">Newsletter</a></div></div>
+    <div class="footer-col"><h2>Product</h2><a href="blogs.html">Blogs</a><a href="Features.html">Features</a><a href="editor.html">Write</a></div>
+    <div class="footer-col"><h2>Company</h2><a href="about.html">About</a><a href="Contact.html">Contact</a><a href="dashboard.html">Dashboard</a></div>
+    <div class="footer-col"><h2>Legal</h2><a href="legal.html#privacy">Privacy</a><a href="legal.html#terms">Terms</a></div>
+  </div>
+  <div class="footer-bottom"><p>© 2026 Draftly</p><button class="scroll-top" type="button" aria-label="Back to top">↑</button></div>
+</footer> -->
+<script src="/js/api.js"></script>
+<script src="/js/platform.js"></script>
+<script src="/js/auth-page.js"></script>
+</body>
+</html>

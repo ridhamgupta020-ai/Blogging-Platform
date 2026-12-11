@@ -62,8 +62,10 @@
           });
           user = result.user;
           document.getElementById("profileName").textContent = user.name;
-          document.getElementById("profileBio").textContent = user.email;
-          status.textContent = "Profile updated.";
+          document.getElementById("profileBio").textContent = "Published writer";
+          status.textContent = result.emailVerificationSent
+            ? "Display name saved. Check your new email address to confirm the email change."
+            : "Profile updated.";
           status.className = "status success";
         } catch (error) {
           status.textContent = error.message;
@@ -75,15 +77,18 @@
         event.preventDefault();
         const formData = new FormData(event.currentTarget);
         const button = event.currentTarget.querySelector("button");
+        const status = document.getElementById("avatarStatus");
         button.disabled = true;
         try {
           const result = await api.request("profile/avatar", { method: "POST", body: formData });
           const avatar = document.getElementById("profileAvatar");
           avatar.src = result.avatar;
           avatar.hidden = false;
-          api.notice("Profile photo updated.", "success");
+          status.textContent = "Profile photo updated.";
+          status.className = "status success";
         } catch (error) {
-          api.notice(error.message, "error");
+          status.textContent = error.message;
+          status.className = "status error";
         } finally {
           button.disabled = false;
         }
@@ -93,6 +98,7 @@
         event.preventDefault();
         const form = event.currentTarget;
         const button = form.querySelector("button");
+        const status = document.getElementById("passwordStatus");
         button.disabled = true;
         try {
           await api.request("profile/password", {
@@ -103,9 +109,11 @@
             }
           });
           form.reset();
-          api.notice("Password changed successfully.", "success");
+          status.textContent = "Password changed successfully.";
+          status.className = "status success";
         } catch (error) {
-          api.notice(error.message, "error");
+          status.textContent = error.message;
+          status.className = "status error";
         } finally {
           button.disabled = false;
         }
@@ -113,7 +121,7 @@
     }
 
     document.getElementById("profileName").textContent = user.name;
-    document.getElementById("profileBio").textContent = user.email || "Published writer";
+    document.getElementById("profileBio").textContent = "Published writer";
     if (user.avatar) {
       const avatar = document.getElementById("profileAvatar");
       avatar.src = user.avatar;

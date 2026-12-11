@@ -24,8 +24,9 @@ function readTime(content) {
   return Math.max(1, Math.ceil(words / 220));
 }
 
-function createSupabaseContent(client, ApiError) {
+function createSupabaseContent(client, ApiError, imageExtension) {
   if (!client) throw new Error("Supabase content client is required.");
+  if (typeof imageExtension !== "function") throw new Error("Image magic-byte validator is required.");
 
   async function unwrap(query, label = "Supabase content request") {
     const { data, error, count } = await query;
@@ -70,16 +71,16 @@ function createSupabaseContent(client, ApiError) {
   async function loadCounts(rows, viewerId) {
     if (!rows.length) return new Map();
     const ids = rows.map((row) => row.id);
-    const [likes, comments, viewerLikes] = await Promise.all([
-      unwrap(client.from("likes").select("blog_id").in("blog_id", ids), "Article likes lookup"),
-      unwrap(client.from("comments").select("blog_id").in("blog_id", ids), "Article comments lookup"),
+    const [engagement, viewerLikes] = await Promise.all([
+      unwrap(client.rpc("get_blog_engagement_counts", { blog_ids: ids }), "Article engagement lookup"),
       viewerId
         ? unwrap(client.from("likes").select("blog_id").eq("user_id", viewerId).in("blog_id", ids), "Your likes lookup")
         : Promise.resolve({ data: [] })
     ]);
     const counts = new Map(ids.map((id) => [id, { likes: 0, comments: 0, liked: false }]));
-    for (const row of likes.data || []) counts.get(row.blog_id).likes += 1;
-    for (const row of comments.data || []) counts.get(row.blog_id).comments += 1;
+    for (const row of engagement.data || []) {
+      counts.set(row.blog_id, { likes: Number(row.likes), comments: Number(row.comments), liked: false });
+    }
     for (const row of viewerLikes.data || []) counts.get(row.blog_id).liked = true;
     return counts;
   }
@@ -138,7 +139,10 @@ function createSupabaseContent(client, ApiError) {
     else if (!authorId) request = request.eq("status", "published");
     if (query) {
       const escaped = query.replace(/[%,()]/g, " ").trim();
-      if (escaped) request = request.or(`title.ilike.%${escaped}%,excerpt.ilike.%${escaped}%,content.ilike.%${escaped}%`);
+      if (escaped) {
+        const tagSearch = escaped.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+        request = request.or(`title.ilike.%${escaped}%,excerpt.ilike.%${escaped}%,content.ilike.%${escaped}%,tags.cs.{"${tagSearch}"}`);
+      }
     }
     if (category) {
       const categoryResult = await unwrap(client.from("categories").select("id").ilike("name", category).maybeSingle(), "Category filter");
@@ -146,7 +150,13 @@ function createSupabaseContent(client, ApiError) {
       request = request.eq("category_id", categoryResult.data.id);
     }
     if (tag) request = request.contains("tags", [tag]);
-    const order = sort === "title-asc" ? "title" : sort === "title-desc" ? "title" : "published_at";
+    const order = sort === "title-asc"
+      ? "title"
+      : sort === "title-desc"
+        ? "title"
+        : sort === "updated"
+          ? "updated_at"
+          : "published_at";
     request = request.order(order, { ascending: sort === "oldest" || sort === "title-asc", nullsFirst: false })
       .range((page - 1) * limit, page * limit - 1);
     const result = await unwrap(request, "Published articles lookup");
@@ -169,8 +179,8 @@ function createSupabaseContent(client, ApiError) {
   }
 
   async function listTags() {
-    const result = await unwrap(client.from("blogs").select("tags").eq("status", "published"), "Tags lookup");
-    return [...new Set((result.data || []).flatMap((row) => Array.isArray(row.tags) ? row.tags : []))].sort((a, b) => a.localeCompare(b));
+    const result = await unwrap(client.rpc("list_published_tags"), "Tags lookup");
+    return (result.data || []).map((row) => row.tag);
   }
 
   async function listSitemapBlogs() {
@@ -251,10 +261,12 @@ function createSupabaseContent(client, ApiError) {
 
   async function uploadImage(authUserId, file) {
     if (!file || !authUserId) throw new ApiError(400, "Choose an image to upload.");
-    const extension = file.mimetype === "image/png" ? "png" : file.mimetype === "image/webp" ? "webp" : "jpg";
-    const objectPath = `${authUserId}/${crypto.randomUUID()}.${extension}`;
+    const extension = imageExtension(file.buffer);
+    if (!extension) throw new ApiError(415, "The uploaded file is not a valid JPG, PNG, or WebP image.");
+    const contentType = extension === ".png" ? "image/png" : extension === ".webp" ? "image/webp" : "image/jpeg";
+    const objectPath = `${authUserId}/${crypto.randomUUID()}${extension}`;
     const { error } = await client.storage.from("blog-images").upload(objectPath, file.buffer, {
-      contentType: file.mimetype,
+      contentType,
       cacheControl: "3600",
       upsert: false
     });
@@ -288,12 +300,22 @@ function createSupabaseContent(client, ApiError) {
   }
 
   async function getStats() {
-    const [published, subscriberResult, authors] = await Promise.all([
-      unwrap(client.from("blogs").select("id", { count: "exact", head: true }).eq("status", "published"), "Published count"),
-      unwrap(client.from("newsletter_subscribers").select("id", { count: "exact", head: true }).eq("is_active", true), "Subscriber count"),
-      unwrap(client.from("blogs").select("author_id").eq("status", "published"), "Creator count")
-    ]);
-    return { published: published.count || 0, creators: new Set((authors.data || []).map((row) => row.author_id)).size, subscribers: subscriberResult.count || 0 };
+    const result = await unwrap(client.rpc("get_platform_stats"), "Platform statistics");
+    if (!result.data || typeof result.data !== "object") throw new ApiError(503, "Platform statistics are unavailable.");
+    return {
+      published: Number(result.data.published) || 0,
+      creators: Number(result.data.creators) || 0,
+      subscribers: Number(result.data.subscribers) || 0
+    };
+  }
+
+  async function submitContact({ name, email, message }) {
+    const { error } = await client.from("contact_messages").insert({ name, email, message });
+    if (error) {
+      const failure = new ApiError(503, "Your message could not be saved. Please try again.");
+      failure.cause = error;
+      throw failure;
+    }
   }
 
   async function getDashboardCounts(authorId) {
@@ -354,7 +376,7 @@ function createSupabaseContent(client, ApiError) {
     if (result.error) { const failure = new ApiError(503, "Subscription could not be saved. Please try again."); failure.cause = result.error; throw failure; }
   }
 
-  return { listBlogs, listCategories, listTags, listSitemapBlogs, getBlog, getBlogBySlug, getRelated, saveBlog, deleteBlog, uploadImage, getProfile, upsertProfile, updateProfile, getStats, getDashboardCounts, like, listComments, addComment, editComment, deleteComment, subscribe, mapBlog };
+  return { listBlogs, listCategories, listTags, listSitemapBlogs, getBlog, getBlogBySlug, getRelated, saveBlog, deleteBlog, uploadImage, getProfile, upsertProfile, updateProfile, getStats, getDashboardCounts, like, listComments, addComment, editComment, deleteComment, subscribe, submitContact, mapBlog };
 }
 
 module.exports = { createSupabaseContent };

@@ -59,6 +59,14 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS contact_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    message TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
   CREATE TABLE IF NOT EXISTS membership_plans (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     slug TEXT NOT NULL UNIQUE,
@@ -152,6 +160,13 @@ db.exec(`
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     source_id TEXT NOT NULL,
     blog_id INTEGER NOT NULL REFERENCES blogs(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, source_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS legacy_import_records (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source_id TEXT NOT NULL,
+    blog_id TEXT NOT NULL,
     PRIMARY KEY (user_id, source_id)
   );
 

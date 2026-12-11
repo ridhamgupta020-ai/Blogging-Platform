@@ -29,24 +29,27 @@
     api.notice(message, type);
   }
 
-  async function importLegacyBrowserData() {
-    let blogs = [];
-    let draft = null;
+  function safeNextPath(value) {
+    if (typeof value !== "string" || !value || value.startsWith("//")) return "/dashboard.html";
     try {
-      blogs = JSON.parse(localStorage.getItem("blogs") || "[]");
-      draft = JSON.parse(localStorage.getItem("draftBlog") || "null");
+      const target = new URL(value, location.origin);
+      if (target.origin !== location.origin) return "/dashboard.html";
+      const allowed = new Set([
+        "/dashboard.html", "/profile.html", "/blogs", "/blogs.html",
+        "/editor.html", "/pricing.html", "/blog.html"
+      ]);
+      const validArticlePath = /^\/blog\/[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(target.pathname);
+      if (!allowed.has(target.pathname) && !validArticlePath) return "/dashboard.html";
+      if (target.pathname === "/editor.html" && target.searchParams.has("id")) {
+        const id = target.searchParams.get("id");
+        if (!/^(?:\d+|[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(id || "")) {
+          return "/dashboard.html";
+        }
+      }
+      return `${target.pathname}${target.search}`;
     } catch {
-      blogs = [];
-      draft = null;
+      return "/dashboard.html";
     }
-    if (!Array.isArray(blogs)) blogs = [];
-    if (!blogs.length && !draft) return;
-    if (!confirm("Existing browser-only articles or drafts were found. Import them into this account now?")) return;
-    const result = await api.request("migrate/local", { method: "POST", body: { blogs, draft } });
-    localStorage.removeItem("blogs");
-    localStorage.removeItem("draftBlog");
-    localStorage.removeItem("editId");
-    if (result.imported) alert(`${result.imported} article${result.imported === 1 ? "" : "s"} imported into your account.`);
   }
 
   document.addEventListener("submit", async (event) => {
@@ -76,7 +79,7 @@
       if (password !== confirmation) return showStatus("The passwords do not match.", "error");
       try {
         await api.request("auth/update-password", { method: "POST", body: { password } });
-        showStatus("Your password has been updated. You can now log in.", "success", { href: "login.html", label: "Go to login" });
+        showStatus("Your password has been updated. You can now log in.", "success", { href: "/login.html", label: "Go to login" });
       } catch (error) {
         showStatus(error.message, "error");
       }
@@ -106,7 +109,7 @@
       if (isSignup) {
         const result = await api.request("auth/register", { method: "POST", body: { name, email, password } });
         showStatus(result.message || "Check your email and follow the verification link to activate your account.", "success", {
-          href: `login.html?email=${encodeURIComponent(email)}`,
+          href: `/login.html?email=${encodeURIComponent(email)}`,
           label: "Continue to login after verification"
         });
         if (button) {
@@ -117,20 +120,17 @@
       }
 
       await api.request("auth/login", { method: "POST", body: { email, password } });
-      await importLegacyBrowserData();
+      await api.importLegacyBrowserData();
       const remembered = document.getElementById("rememberEmail")?.checked;
       if (remembered) localStorage.setItem("rememberedEmail", email);
       else localStorage.removeItem("rememberedEmail");
 
       const requested = new URLSearchParams(location.search).get("next");
-      const allowedPages = new Set(["dashboard.html", "profile.html", "blogs.html"]);
-      location.href = allowedPages.has(requested) || /^editor\.html\?id=\d+$/.test(requested || "")
-        ? requested
-        : "dashboard.html";
+      location.href = safeNextPath(requested);
     } catch (error) {
       const duplicateSignup = isSignup && error.status === 409;
       showStatus(error.message, "error", duplicateSignup ? {
-        href: `login.html?email=${encodeURIComponent(email)}`,
+        href: `/login.html?email=${encodeURIComponent(email)}`,
         label: "Log in instead"
       } : undefined);
       if (button) {
