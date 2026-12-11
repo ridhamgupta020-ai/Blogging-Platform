@@ -5,6 +5,18 @@
     .then((response) => response.ok ? response.json() : {})
     .then((config) => typeof config.apiBaseUrl === "string" ? config.apiBaseUrl.replace(/\/$/, "") : "")
     .catch(() => "");
+  let csrfPromise;
+
+  function csrfToken() {
+    if (!csrfPromise) {
+      csrfPromise = apiBasePromise
+        .then((apiBase) => fetch(`${apiBase}/api/csrf`, { credentials: "include", cache: "no-store" }))
+        .then((response) => response.ok ? response.json() : {})
+        .then((payload) => typeof payload.csrfToken === "string" ? payload.csrfToken : "")
+        .catch(() => "");
+    }
+    return csrfPromise;
+  }
 
   function absolutizeUploads(value, base) {
     if (Array.isArray(value)) return value.map((item) => absolutizeUploads(item, base));
@@ -25,33 +37,46 @@
   }
 
   async function request(url, options = {}) {
-    const apiBase = await apiBasePromise;
-    const headers = new Headers(options.headers || {});
-    let body = options.body;
-    if (body && !(body instanceof FormData) && typeof body !== "string") {
-      headers.set("Content-Type", "application/json");
-      body = JSON.stringify(body);
+    const rawPath = String(url || "").trim();
+    const isUpload = /^\/?uploads\//.test(rawPath);
+    const endpoint = rawPath
+      .replace(/^\/+/, "")
+      .replace(/^(?:api\/)+/i, "")
+      .replace(/^api$/i, "");
+    const path = isUpload ? `/${rawPath.replace(/^\/+/, "")}` : `/api/${endpoint}`;
+    async function send(retryCsrf = false) {
+      const apiBase = await apiBasePromise;
+      const headers = new Headers(options.headers || {});
+      let body = options.body;
+      if (body && !(body instanceof FormData) && typeof body !== "string") {
+        headers.set("Content-Type", "application/json");
+        body = JSON.stringify(body);
+      }
+      if (["POST", "PUT", "PATCH", "DELETE"].includes(String(options.method || "GET").toUpperCase())) {
+        if (retryCsrf) csrfPromise = undefined;
+        const token = await csrfToken();
+        if (token) headers.set("X-CSRF-Token", token);
+      }
+      const response = await fetch(apiBase ? `${apiBase}${path}` : path, {
+        ...options,
+        body,
+        headers,
+        credentials: "include",
+        cache: "no-store"
+      });
+      if (response.status === 204) return null;
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 403 && payload.error === "Invalid or missing CSRF token." && !retryCsrf) {
+          return send(true);
+        }
+        const error = new Error(payload.error || `Request failed (${response.status}).`);
+        error.status = response.status;
+        throw error;
+      }
+      return absolutizeUploads(payload, apiBase);
     }
-
-    const path = url.startsWith("/api/") || url.startsWith("/uploads/")
-      ? url
-      : `/api/${url.replace(/^\/+/, "")}`;
-    const response = await fetch(apiBase ? `${apiBase}${path}` : path, {
-      ...options,
-      body,
-      headers,
-      credentials: "include",
-      cache: "no-store"
-    });
-
-    if (response.status === 204) return null;
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(payload.error || `Request failed (${response.status}).`);
-      error.status = response.status;
-      throw error;
-    }
-    return absolutizeUploads(payload, apiBase);
+    return send();
   }
 
   function publicUrl(path) {

@@ -9,7 +9,7 @@ A responsive editorial blogging platform built from the existing HTML, CSS, and 
 
 ## Requirements
 
-- Node.js 20 or newer
+- Node.js 22.x
 - npm
 
 ## Install and run
@@ -35,8 +35,8 @@ instance storage and can be lost. The SQLite database supports one app instance;
 do not scale this service to multiple instances sharing a local disk.
 
 For a Render Web Service use build command `npm ci` and start command `npm start`.
-The production server trusts one proxy hop so `Secure`, `HttpOnly`, `SameSite=None`
-session cookies work across the Vercel and Render origins. The server refuses to start if
+The production server trusts one proxy hop and uses `Secure`, `HttpOnly`, `SameSite=Lax`
+session cookies. The server refuses to start if
 `SESSION_SECRET` is missing or shorter than 32 characters.
 
 ## Vercel frontend and Render backend
@@ -53,9 +53,9 @@ The repository root is the project root for both services. Render settings are:
 
 Set these Render environment values privately: `NODE_ENV=production`, `DATABASE_PATH=/var/data/blogging-platform.sqlite`, `UPLOADS_PATH=/var/data/uploads`, `SESSION_SECRET` (stable random value at least 32 characters), `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `PUBLIC_APP_URL` (the Vercel origin), `BACKEND_PUBLIC_URL` (the Render origin), and `FRONTEND_ORIGIN` (the Vercel origin). Render supplies `PORT`. Do not set secrets in `render.yaml` or commit `.env`.
 
-For Vercel, use Framework Preset **Other**, Root Directory `.`, Install Command `npm ci`, Build Command `npm run build`, and Output Directory `dist`. Set the public build-time variable `FRONTEND_API_URL` to the Render origin, such as `https://your-api.onrender.com`. The Vercel build fails if it is missing or points to localhost. `scripts/build-frontend.js` copies the existing frontend structure to `dist/` and writes the public API origin into `runtime-config.json`; it never includes Supabase keys. The frontend uses credentialed CORS, and `/uploads/...` image URLs are normalized to Render.
+For Vercel, use Framework Preset **Other**, Root Directory `.`, Install Command `npm ci`, Build Command `npm run build`, and Output Directory `dist`. The public build-time variable `FRONTEND_API_URL` may override the configured default Render origin (`https://blogging-platform-zkur.onrender.com`). Any override must be an HTTPS origin without `/api` or another path. A missing value does not fall back to localhost; Vercel builds use the deployed Render origin. `scripts/build-frontend.js` copies the existing frontend structure to `dist/` and writes the public API origin into `runtime-config.json`; it never includes Supabase keys. The frontend uses credentialed CORS, and `/uploads/...` image URLs are normalized to Render.
 
-The Render service must allow the Vercel origin in `FRONTEND_ORIGIN`. `render.yaml` sets `BACKEND_PUBLIC_URL` to `https://blogging-platform-zkur.onrender.com`; keep it aligned with the service's public origin. Google OAuth and Supabase email redirects use `BACKEND_PUBLIC_URL/auth/callback`; after verification/reset the backend redirects to the Vercel frontend. Configure Supabase Auth's Site URL as the Vercel origin. Cross-site cookies (`SameSite=None; Secure`) are required for separate Vercel and Render domains; browser third-party-cookie blocking may prevent sessions. For the most reliable cookie behavior, use custom Vercel and Render domains under the same registrable domain (for example `app.example.com` and `api.example.com`).
+The Render service must allow the Vercel origin in `FRONTEND_ORIGIN`. `render.yaml` sets `BACKEND_PUBLIC_URL` to `https://blogging-platform-zkur.onrender.com`; keep it aligned with the service's public origin. Google OAuth and Supabase email redirects use `BACKEND_PUBLIC_URL/auth/callback`; after verification/reset the backend redirects to the Vercel frontend. Configure Supabase Auth's Site URL as the Vercel origin. For the most reliable cookie behavior, use custom Vercel and Render domains under the same registrable domain (for example `app.example.com` and `api.example.com`).
 
 ## Supabase schema setup
 
@@ -165,3 +165,74 @@ For responsive checks, run the app and use Chrome DevTools **Device Toolbar** at
 - `Frontend/pages/profile.html` — public author profile or private account settings
 - `Frontend/pages/login.html` and `Frontend/pages/signup.html` — account flows
 - `Frontend/pages/legal.html` — privacy, service, and affiliate disclosures
+
+## Vercel frontend API configuration
+
+Set `FRONTEND_API_URL` in Vercel as a build-time environment variable:
+
+1. Open the Vercel project.
+2. Open **Settings -> Environment Variables**.
+3. Add `FRONTEND_API_URL`.
+4. Set the value to the Render backend origin only, including scheme but excluding `/api` and any path:
+
+```text
+https://blogging-platform-zkur.onrender.com
+```
+
+The Vercel build also has this validated public backend origin as a default, so a missing project variable no longer causes the reported failure. Set the variable explicitly for Production and Preview if you want environment-specific API origins; explicit environment values always override the default. Do not add a trailing slash or an endpoint such as `/api/blogs`. The build script normalizes a trailing slash and writes the origin to `dist/runtime-config.json`. Vercel builds require HTTPS; `http://localhost:3000` is accepted only for local builds and is rejected when `VERCEL=1`.
+
+Use these Vercel project settings:
+
+- Root Directory: `.`
+- Install Command: `npm ci`
+- Build Command: `npm run build`
+- Output Directory: `dist`
+- Node.js: 22.x
+
+For local frontend builds:
+
+```sh
+FRONTEND_API_URL=http://localhost:3000 npm run build
+```
+
+## Render CORS and authentication configuration
+
+Set these private Render environment variables:
+
+- `NODE_ENV=production`
+- `SESSION_SECRET=<stable random value of at least 32 characters>`
+- `PUBLIC_APP_URL=https://your-vercel-domain`
+- `BACKEND_PUBLIC_URL=https://your-render-service.onrender.com`
+- `FRONTEND_ORIGIN=https://your-vercel-domain`
+- the Supabase URL, publishable key and secret key
+
+`FRONTEND_ORIGIN` may contain multiple comma-separated origins. The backend also allows `PUBLIC_APP_URL`. Production session cookies require HTTPS and use `Secure; HttpOnly; SameSite=None` for credentialed cross-origin browser requests. Use same-site custom domains for improved cookie reliability.
+
+Never put `SESSION_SECRET`, Supabase secret keys or database credentials in Vercel environment variables or frontend build configuration.
+
+## Quality and migration commands
+
+```sh
+npm ci
+npm run dev
+npm test
+npm run test:coverage
+npm run lint
+npm run build
+npm run migrate:supabase:dry-run
+```
+
+Only run the apply migration after approval and a verified backup:
+
+```sh
+npm run migrate:supabase
+```
+
+Security, audit, fix, test, migration and deployment details are maintained in:
+
+- `AUDIT_REPORT.md`
+- `FIX_REPORT.md`
+- `SECURITY_REPORT.md`
+- `TEST_REPORT.md`
+- `DATABASE_MIGRATION.md`
+- `DEPLOYMENT_GUIDE.md`

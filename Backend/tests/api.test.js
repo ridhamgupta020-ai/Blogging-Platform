@@ -107,6 +107,15 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
       headers.set("Content-Type", "application/json");
       options = { ...options, body: JSON.stringify(options.body) };
     }
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(String(options.method || "GET").toUpperCase())) {
+      const csrfResponse = await fetch(`${origin}/api/csrf`, cookie ? { headers: { Cookie: cookie } } : {});
+      const csrfPayload = await csrfResponse.json();
+      headers.set("X-CSRF-Token", csrfPayload.csrfToken);
+      if (!cookie) {
+        const csrfCookies = csrfResponse.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
+        if (csrfCookies) headers.set("Cookie", csrfCookies);
+      }
+    }
     const response = await fetch(`${origin}/api/${url}`, { ...options, headers });
     const cookies = response.headers.getSetCookie();
     const nextCookie = cookies.length ? cookies[0].split(";")[0] : cookie;
@@ -206,6 +215,13 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
   assert.equal(login.payload.user.id, registeredUser.id);
   assert.equal((await request("auth/me", {}, login.cookie)).payload.user.email, "riley@example.com");
   assert.equal((await request("dashboard", {}, login.cookie)).response.status, 200);
+
+  const missingCsrf = await fetch(`${origin}/api/auth/logout`, {
+    method: "POST",
+    headers: { Cookie: login.cookie }
+  });
+  assert.equal(missingCsrf.status, 403);
+  assert.match((await missingCsrf.json()).error, /CSRF/i);
 
   const weakPassword = await request("auth/register", {
     method: "POST",

@@ -116,7 +116,6 @@ function saveAuthSession(req, authSession, localUser) {
 }
 
 const PLAN_ORDER = ["free", "premium", "pro", "ultra_vip"];
-const PLAN_PRICE_MAP = { free: 0, premium: 500, pro: 999, ultra_vip: 1999 };
 
 function getPlanBySlug(slug) {
   if (!slug || typeof slug !== "string") return null;
@@ -400,7 +399,9 @@ app.post("/api/auth/logout", asyncRoute(async (req, res) => {
   await new Promise((resolve, reject) => {
     req.session.destroy((error) => error ? reject(error) : resolve());
   });
-  res.clearCookie("blog.sid", { httpOnly: true, sameSite: process.env.NODE_ENV === "production" ? "none" : "lax", secure: process.env.NODE_ENV === "production" });
+  const cookieSameSite = process.env.NODE_ENV === "production" ? "none" : "lax";
+  res.clearCookie("blog.sid", { httpOnly: true, sameSite: cookieSameSite, secure: process.env.NODE_ENV === "production", path: "/" });
+  res.clearCookie("draftly.csrf", { httpOnly: false, sameSite: cookieSameSite, secure: process.env.NODE_ENV === "production", path: "/" });
   res.json({ success: true });
 }));
 

@@ -94,14 +94,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   async function fetchJson(url, options = {}) {
-    const response = await fetch(url, { credentials: "include", ...options });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(result.error || `Request failed (${response.status}).`);
-      error.status = response.status;
-      throw error;
-    }
-    return result;
+    return window.PlatformAPI.request(url, options);
   }
 
   function featureMarkup(planSlug) {
@@ -258,9 +251,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const plansPromise = fetchJson("/api/membership/plans");
     const authPromise = fetchJson("/api/auth/me").catch(() => ({ user: null }));
     const membershipPromise = authPromise.then(({ user }) => user
-      ? fetch("/api/membership/me", { credentials: "include" })
-        .then(async (response) => response.ok ? response.json() : null)
-        .catch(() => null)
+      ? fetchJson("/api/membership/me").catch(() => null)
       : null);
     const [plansData, , membershipData] = await Promise.all([plansPromise, authPromise, membershipPromise]);
     const membership = membershipData?.membership;

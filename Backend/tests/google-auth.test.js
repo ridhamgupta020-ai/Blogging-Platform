@@ -143,9 +143,11 @@ test("Google OAuth uses PKCE and creates the existing app session without duplic
   assert.equal(duplicateLogin.headers.get("location"), `${process.env.PUBLIC_APP_URL}/dashboard.html`);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM users WHERE email = ?").get("riley@example.com").count, 1);
 
+  const logoutCsrf = await fetch(`${origin}/api/csrf`, { headers: { Cookie: cookie } });
+  const logoutCsrfPayload = await logoutCsrf.json();
   const logout = await fetch(`${origin}/api/auth/logout`, {
     method: "POST",
-    headers: { Cookie: cookie },
+    headers: { Cookie: cookie, "X-CSRF-Token": logoutCsrfPayload.csrfToken },
     redirect: "manual"
   });
   assert.equal(logout.status, 200);
