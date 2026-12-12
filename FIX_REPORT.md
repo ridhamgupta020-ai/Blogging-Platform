@@ -15,4 +15,6 @@
 
 ## Supabase Preview
 
-The PR's Supabase Preview check is reported as skipped and links to the project's Supabase Settings → Integrations page. The repository has no Supabase Preview workflow, and GitHub's check summary does not provide a more specific skip reason. No integration was enabled or security controls bypassed; this remains an account/project integration configuration item.
+The PR's Supabase Preview check is skipped with this check summary: “This git branch is not associated with any Supabase Branch. You can open a PR to create a new branch.” No Supabase branch was created and no integration, paid service, or security setting was changed.
+
+After commit `cdd3864`, the single GitHub Actions `verify` job passed all five workflow steps, and the Vercel preview deployment succeeded.

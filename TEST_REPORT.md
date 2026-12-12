@@ -21,5 +21,6 @@ Contact-form regression coverage verifies that a normal message is preserved, `<
 ## GitHub Checks and Limitations
 
 - The two failed `verify` runs came from duplicate, identical CI workflow files. The redundant workflow has been removed; the remaining workflow runs the same five npm checks.
-- Supabase Preview is reported as skipped, with a link to the project's Supabase Settings → Integrations page. GitHub does not expose a more specific skip reason in the status summary, and no Supabase Preview workflow is present in this repository. No paid service or security bypass was enabled.
+- After commit `cdd3864`, the sole GitHub Actions `verify` job passed `npm ci`, lint, tests, coverage, and build. The Vercel preview deployment also succeeded.
+- Supabase Preview is skipped: “This git branch is not associated with any Supabase Branch. You can open a PR to create a new branch.” No Supabase branch was created, and no paid service or security bypass was enabled.
 - Isolated PostgreSQL validation checks SQL compatibility and selected security properties, but is not a substitute for a live Supabase preview deployment.
