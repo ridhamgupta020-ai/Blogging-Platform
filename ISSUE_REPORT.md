@@ -32,15 +32,15 @@ The branch `fix/draftly-final-production` includes a guarded SQLite-to-Supabase 
 - **Affected files:** `.github/workflows/ci.yml`, `scripts/postgres-test-bootstrap.sql`, `scripts/postgres-migration-check.sql`, `DATABASE_MIGRATION.md`
 - **Root cause:** Supabase's per-PR preview-branch integration is disabled for this project.
 - **Implemented solution:** Preserved the owner decision to keep previews disabled and added isolated PostgreSQL 15 migration replay/assertions to CI; documented that local PostgreSQL does not verify live Supabase settings or provider behavior.
-- **Verification:** Local PostgreSQL migrations replayed twice and RLS/grant/constraint/visibility assertions passed. Remote GitHub Actions verification is pending publication of this branch.
+- **Verification:** Local PostgreSQL migrations replayed twice and RLS/grant/constraint/visibility assertions passed. On PR #22, `postgres-migrations` and `verify` passed; Supabase Preview was skipped as configured.
 - **Remaining risk:** Project plan/cost constraints and live Supabase behavior were not independently inspected. No preview setting or paid feature was changed.
-- **Status:** Open pending CI and issue-owner acceptance; do not enable previews without explicit approval.
+- **Status:** Open pending merged documentation and issue-owner acceptance; do not enable previews without explicit approval.
 
 ## Pull request review
 
 - **PR #15:** Current GitHub metadata showed an open PR with `changed_files=0`, no additions/deletions, base `fix/draftly-production-readiness`, and head `main`. It contains no unique changes in that comparison; recommend closing it rather than merging an empty changeset. No action was taken.
 - **PRs #18 and #21:** Their already-merged changes are preserved by basing this branch on the latest fetched `main`.
-- **Final PR:** Not yet created in this report revision; create it only after local verification and push. Do not merge automatically.
+- **Final PR:** [#22](https://github.com/ridhamgupta020-ai/Blogging-Platform/pull/22), open and not merged. `verify`, `postgres-migrations`, Vercel, and Vercel Preview Comments passed; Supabase Preview was skipped because preview branches are disabled.
 
 ## Additional verified findings
 

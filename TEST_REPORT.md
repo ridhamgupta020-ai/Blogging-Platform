@@ -24,7 +24,7 @@ Coverage enforcement in `package.json` currently uses a progress floor of 82% li
 |---|---|---|---|---|---|
 | #16 — Medium | `package.json`, `.github/workflows/ci.yml`, `Backend/tests/`, `scripts/` | Coverage was below target and CI had no minimum. | Added focused regression tests and an 82/60/80 progress floor. | 26 tests pass; coverage 82.87/60.56/80.55. | 90% in all metrics remains unmet; open. |
 | #17 — High | `Backend/services/sqlite-supabase-migration.js`, `scripts/migrate-sqlite-to-supabase.js`, `supabase/migrations/20261105000100_sqlite_application_data.sql` | Prior migration did not cover all SQLite-owned records and media. | Added guarded, idempotent importer and destination schema. | Fixture tests, local dry-run, and isolated PostgreSQL replay pass. | No production cutover or live Auth/Storage validation; open. |
-| #20 — Low | `.github/workflows/ci.yml`, `scripts/postgres-test-bootstrap.sql`, `scripts/postgres-migration-check.sql` | Supabase PR preview branches are disabled. | Added isolated PostgreSQL CI validation as the intended substitute. | Local replay and assertions pass. | Remote PR CI/owner acceptance pending; open. |
+| #20 — Low | `.github/workflows/ci.yml`, `scripts/postgres-test-bootstrap.sql`, `scripts/postgres-migration-check.sql` | Supabase PR preview branches are disabled. | Added isolated PostgreSQL CI validation as the intended substitute. | Local replay and assertions pass; PR #22 `postgres-migrations` passes. Supabase Preview is skipped as configured. | Owner acceptance and documentation merge pending; open. |
 
 ## Migration and database validation
 
@@ -42,7 +42,7 @@ Coverage enforcement in `package.json` currently uses a progress floor of 82% li
 
 ## CI status and Supabase Preview
 
-The local PostgreSQL validation is the planned CI substitute because Supabase per-PR preview branches remain disabled by owner decision. No paid service or Supabase project setting was changed. Remote GitHub Actions for this branch/PR remain pending publication.
+The local PostgreSQL validation is the planned CI substitute because Supabase per-PR preview branches remain disabled by owner decision. PR #22 `verify` and `postgres-migrations` checks passed; Vercel and Vercel Preview Comments passed; Supabase Preview was skipped. No paid service or Supabase project setting was changed.
 
 ## Test evidence versus claims
 
