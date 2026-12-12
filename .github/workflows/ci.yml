@@ -19,3 +19,43 @@ jobs:
       - run: npm test
       - run: npm run test:coverage
       - run: npm run build
+
+  postgres-migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: draftly_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d draftly_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Bootstrap isolated Supabase-compatible schemas
+        env:
+          PGPASSWORD: postgres
+        run: psql --host localhost --username postgres --dbname draftly_test --set ON_ERROR_STOP=1 --file scripts/postgres-test-bootstrap.sql
+      - name: Replay migrations twice
+        env:
+          PGPASSWORD: postgres
+        run: |
+          for pass in 1 2; do
+            for migration in supabase/migrations/*.sql; do
+              psql --host localhost --username postgres --dbname draftly_test --set ON_ERROR_STOP=1 --file "$migration"
+            done
+          done
+      - name: Verify RLS, grants, constraints, and row visibility
+        env:
+          PGPASSWORD: postgres
+        run: psql --host localhost --username postgres --dbname draftly_test --set ON_ERROR_STOP=1 --file scripts/postgres-migration-check.sql

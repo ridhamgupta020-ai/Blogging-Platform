@@ -1,49 +1,49 @@
 # Draftly Test Report
 
-**Local runtime:** Node.js 24.13.0 / npm 11.6.2
-**Date:** 2026-12-12
+## Local verification
 
-The project and GitHub Actions require Node.js 22.x. Node.js 22 was not installed in this environment, so the final local checks ran on Node.js 24.13.0; `npm ci` emitted the expected `EBADENGINE` warning. The PR workflow must confirm the required runtime.
+**Runtime:** Node.js 22.x (the supported project/CI runtime). The SQLite-native module was compiled and all SQLite checks were run under Node.js 22.
 
 | Check | Result |
 |---|---|
-| `npm ci` | Pass; lockfile installed 231 packages; Node engine warning |
+| `npm ci` | Pass; 231 packages installed; npm printed a deprecation warning for ESLint 9.39.5 |
 | `npm run lint` | Pass |
-| `npm test` | Pass; 20 tests, 0 failures |
-| `npm run test:coverage` | Pass; 20 tests, 0 failures |
-| Node.js 24 local coverage (lines / branches / functions) | 72.51% / 52.70% / 67.47% |
-| Node.js 22 GitHub Actions coverage (lines / branches / functions) | 79.00% / 58.87% / 74.41% |
+| `npm test` | Pass; 26 tests, 0 failures |
+| `npm run test:coverage` | Pass; 26 tests, 0 failures; current floor enforced |
+| Coverage (lines / branches / functions) | **82.87% / 60.56% / 80.55%** |
+| `npm audit` | Pass; 0 known vulnerabilities |
 | `npm run build` | Pass |
-| `npm audit --omit=dev` | 0 known production dependency vulnerabilities |
-| Supabase migrations | Pass twice on isolated PostgreSQL 15.19 with local auth/storage stubs |
-| Responsive browser spot check | Pass at 390px for home, about, editor, pricing; no horizontal overflow |
+| `npm run migrate:supabase:dry-run` | Pass; read-only inventory, no Supabase connection or writes |
+| `git diff --check` | Pass |
 
-Coverage remains below the requested 90%. Both runs include the full instrumented codebase; no production modules were excluded to inflate the percentage. The required Node.js 22 CI result is the release-relevant baseline. Tracking: [#16](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/16).
+Coverage enforcement in `package.json` currently uses a progress floor of 82% lines, 60% branches, and 80% functions. The requested 90% in all three metrics is not met; issue #16 remains open. Production modules were not excluded.
 
-## Regression Coverage
+## Tracked test findings
 
-- Stored article payloads inserted directly into the SQLite fixture are sanitized on API read and server-rendered article output.
-- Supabase article mapping sanitizes content returned from direct database writes.
-- Supported article formatting remains, while scripts, event handlers, and unsafe link schemes are removed.
-- CSP response no longer allows inline scripts.
-- Razorpay order/payment verification accepts a valid hex HMAC, rejects invalid signatures, and handles plan repricing using the original transaction amount.
-- Supabase Storage upload uses a unique object under the user's folder, validates image bytes, and rejects invalid files.
-- Migration dry-run works without Supabase credentials and reports omitted record classes; `--apply` fails without explicit approval and rejects a symlink backup resolving to the source file.
-- Existing authentication, Google OAuth PKCE, article ownership, comments, likes, contact form, newsletter, and frontend build tests pass.
+| Issue / severity | Affected files | Root cause | Implemented solution | Verification | Remaining risk / status |
+|---|---|---|---|---|---|
+| #16 — Medium | `package.json`, `.github/workflows/ci.yml`, `Backend/tests/`, `scripts/` | Coverage was below target and CI had no minimum. | Added focused regression tests and an 82/60/80 progress floor. | 26 tests pass; coverage 82.87/60.56/80.55. | 90% in all metrics remains unmet; open. |
+| #17 — High | `Backend/services/sqlite-supabase-migration.js`, `scripts/migrate-sqlite-to-supabase.js`, `supabase/migrations/20261105000100_sqlite_application_data.sql` | Prior migration did not cover all SQLite-owned records and media. | Added guarded, idempotent importer and destination schema. | Fixture tests, local dry-run, and isolated PostgreSQL replay pass. | No production cutover or live Auth/Storage validation; open. |
+| #20 — Low | `.github/workflows/ci.yml`, `scripts/postgres-test-bootstrap.sql`, `scripts/postgres-migration-check.sql` | Supabase PR preview branches are disabled. | Added isolated PostgreSQL CI validation as the intended substitute. | Local replay and assertions pass; PR #22 `postgres-migrations` passes. Supabase Preview is skipped as configured. | Owner acceptance and documentation merge pending; open. |
 
-## Isolated PostgreSQL Validation
+## Migration and database validation
 
-Created a local PostgreSQL 15.19 cluster with test-only `auth` and `storage` schemas/roles. Applied all repository migrations twice, then asserted:
+- Migration fixtures exercise record transfer, verified Auth identity matching, media path/signature checks, image upload checksum verification, replay idempotency, and backup mismatch safeguards.
+- A regression test verifies absent optional SQLite tables are reported as empty and missing required tables fail closed.
+- The repository migrations were previously applied twice to an isolated local PostgreSQL 15 cluster with test-only Supabase-compatible Auth/Storage stubs. RLS, grants, constraints, and row-visibility assertions passed.
+- The actual local read-only SQLite dry run completed. It reported no user-generated records; this describes only the local file, not production.
+- No production migration or destination write was attempted.
 
-- `anon` and `authenticated` cannot directly insert/update articles.
-- `service_role` retains article insert/update privileges.
-- Public article reads remain granted and blog RLS is enabled.
-- Contact messages remain unreadable to client roles and insertable by `service_role`.
+## Deployed read-only spot checks
 
-No production connection or existing user data was used. This does not verify a live Supabase project's actual migration history, dashboard settings, or Storage service.
+- Render `GET /api/health`: HTTP 200; response indicated `status=ok`, Supabase configured, and connected.
+- Vercel home and `/blogs` pages loaded in a browser. At 390px, the home page's document width matched the viewport width and a main landmark was present.
+- These checks do not validate login, email recovery, live OAuth, Razorpay payments/webhooks, Storage permissions, private environment values, all routes, assistive technology, or Core Web Vitals.
 
-## Browser and External-Integration Limits
+## CI status and Supabase Preview
 
-The browser check used the static frontend server, so API requests on the pricing page returned expected 404s; it validates layout/labels only, not payment or backend flows. No Lighthouse score, screen-reader test, live OAuth/email recovery, Razorpay account, production deployment, or live Storage transaction was performed.
+The local PostgreSQL validation is the planned CI substitute because Supabase per-PR preview branches remain disabled by owner decision. PR #22 `verify` and `postgres-migrations` checks passed; Vercel and Vercel Preview Comments passed; Supabase Preview was skipped. No paid service or Supabase project setting was changed.
 
-The Supabase Preview check for PR #18 was skipped because preview-branch creation is disabled in the project integration. The owner chose to keep it disabled and use isolated local PostgreSQL as the CI substitute; no setting or paid feature was changed. The decision is recorded in [#20](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20). The final Node.js 22 GitHub Actions run (49004733209) passed lint, all 20 tests, coverage, and build. PR #18 was merged at 17:35 UTC; this report does not imply the Supabase preview ran.
+## Test evidence versus claims
+
+The test suite includes core API article ownership/draft/publish/search/comment/like/contact flows, Google OAuth PKCE, XSS sanitization, CSP, payment signature/repricing, Supabase content mapping/upload behavior, migration replay/backup/identity/media, build configuration, and migration SQL checks. It does not provide complete coverage for every requested auth/recovery/membership/admin/frontend flow. No live third-party payment or OAuth transaction was made.

@@ -1,62 +1,75 @@
 # Draftly Deployment Guide
 
-## Deployment Layout
+## Deployment layout
 
-- Vercel serves the static frontend from `dist/`.
-- `vercel.json` rewrites `/api`, `/auth`, `/uploads`, public article routes, and SEO routes to the Render Express service.
-- Render runs the Node.js 22 backend and holds SQLite app-user mappings, sessions, memberships, payments, audit records, and local-mode data on its persistent disk.
-- Supabase Auth handles credentials; production content APIs use Supabase Postgres and article/profile images use the `blog-images` Storage bucket.
+- **Frontend:** Vercel static build from repository root; `npm run build`; output `dist/`.
+- **Backend:** Render Node.js 22 service; `npm ci` / `npm start`; persistent disk for SQLite and uploads.
+- **Database/auth/media:** Supabase Auth and Postgres/Storage for configured production content flows. SQLite still owns application sessions, mappings, memberships, payments, audit records, and local-mode data.
+- **Routing:** `vercel.json` proxies `/api`, `/auth`, and `/uploads` to Render. Keep rewrites and Render `BACKEND_PUBLIC_URL`, `PUBLIC_APP_URL`, and `FRONTEND_ORIGIN` aligned.
 
-The SQLite session store requires a persistent disk and a single backend instance. Do not scale multiple Render instances against independent local disks.
+The SQLite session store requires a persistent disk and one backend instance. Do not horizontally scale Render instances with separate local disks.
 
-## Vercel
+## Private configuration
 
-Set Framework Preset **Other**, Root Directory `.`, Install Command `npm ci`, Build Command `npm run build`, and Output Directory `dist`. Vercel builds mark the API as same-origin proxied; verify the rewrites in `vercel.json` remain aligned with the backend hostname.
+Configure sensitive values in the relevant platform's private environment settings only:
 
-`FRONTEND_API_URL` may be used for a non-proxied build and must be an HTTPS origin without a path. No Supabase secret or Razorpay secret belongs in Vercel's frontend build environment.
+- Render: `SESSION_SECRET` (stable random value, 32+ characters), `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `PUBLIC_APP_URL`, `BACKEND_PUBLIC_URL`, `FRONTEND_ORIGIN`, and persistent `DATABASE_PATH`/`UPLOADS_PATH`.
+- Razorpay: set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` only when real payment is enabled and verified.
+- Vercel: `FRONTEND_API_URL` only for a non-proxied build; do not put Supabase service-role or Razorpay secrets in frontend build variables.
 
-## Render
+Do not commit secrets, include them in command arguments, or place credentials in `render.yaml`.
 
-`render.yaml` pins Node 22, runs `npm ci`/`npm start`, configures a persistent disk, and sets `FRONTEND_API_PROXY=true`. Keep the flag enabled for Vercel same-origin API rewrites, auth callbacks, and same-site session cookies.
+## CI migration validation
 
-Set private environment values in Render:
+The GitHub Actions PostgreSQL job starts an isolated PostgreSQL 15 service with test-only `auth`/`storage` schemas and roles, applies every checked-in migration twice, and asserts RLS, grants, constraints, and row visibility. This is intentionally not a live Supabase project and cannot validate dashboard settings, Auth users, Storage policies, or project migration history.
 
-- `SESSION_SECRET` (stable random value, at least 32 characters)
-- `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`
-- `PUBLIC_APP_URL`, `BACKEND_PUBLIC_URL`, `FRONTEND_ORIGIN`
-- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` only when real payment is enabled
-- `DATABASE_PATH=/var/data/blogging-platform.sqlite`, `UPLOADS_PATH=/var/data/uploads`
+Supabase preview branches remain disabled by owner decision. Do not enable them or a paid service without explicit approval.
 
-Never put credentials in `render.yaml`, source, shell arguments, or frontend assets. `render.yaml` uses `sync: false` for sensitive configuration.
+## Local release checks
 
-## Supabase Configuration
-
-Review all SQL migrations and apply them to an isolated staging project first. The article privilege migration revokes direct client writes and preserves backend service-role access. Confirm email templates, Google provider redirects, Storage bucket rules, and current migration history in the dashboard.
-
-Production migration or schema changes require a data-owner approval and verified backup. No production migration is authorized by this guide. See [DATABASE_MIGRATION.md](./DATABASE_MIGRATION.md) for the incomplete SQLite transfer scope.
-
-## Checks Before Release
+Use the required Node.js 22 runtime:
 
 ```sh
 npm ci
 npm run lint
 npm test
 npm run test:coverage
+npm audit
 npm run build
-npm audit --omit=dev
+npm run migrate:supabase:dry-run
 ```
 
-Review GitHub Actions checks and the Vercel preview. Test auth, password recovery, account logout, article workflows, file uploads, membership verification/webhook handling, and rollback on a staging environment before promotion. Local tests cannot verify live provider credentials or dashboard configuration.
+Coverage currently has an 82/60/80 regression floor (lines/branches/functions); the requested 90% target remains unmet. The migration dry-run is read-only and requires no Supabase credentials.
 
-## Health and Rollback
+## Production migration gate
 
-- `GET /api/health` reports API and Supabase connection status.
-- Keep Vercel and Render origins aligned in `vercel.json`, `BACKEND_PUBLIC_URL`, `PUBLIC_APP_URL`, and `FRONTEND_ORIGIN`.
-- On application-only failure, restore the previous Vercel/Render deployment without modifying database records.
-- For a database change, stop writes, use the reviewed rollback plan, and restore only from a verified backup. Do not delete the source SQLite database or Supabase records as part of rollback.
+No production migration was performed. Do not run `supabase db push --linked` or `npm run migrate:supabase` against production until:
 
-## Current Verification Boundary
+1. The owner explicitly approves the scope and timing.
+2. The target schema and existing migration history are reviewed.
+3. A separate backup is verified/restorable.
+4. The SQLite import preflight, Auth identity mapping, Storage/media checks, and reconciliation pass.
+5. A cutover and rollback plan is approved.
 
-Local builds, tests, dependency audit, and isolated PostgreSQL migrations passed. Live Vercel/Render/Supabase settings, production secrets, provider callbacks, backups/PITR, and Razorpay webhooks were not accessed.
+The importer requires `MIGRATION_APPROVED=true` plus `MIGRATION_BACKUP_PATH`; it validates integrity, foreign keys, row counts, and per-table checksums and migrates from the static backup. This safeguard does not complete runtime cutover.
 
-The Supabase Preview check on PR #18 was skipped because the project integration reports that “Creating a new preview branch per PR is disabled.” The owner chose to keep previews disabled; isolated local PostgreSQL migration validation is the intended CI substitute. No preview setting or paid service was enabled. The decision is recorded in [#20](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20).
+## Health and rollback
+
+- Backend health endpoint: `GET /api/health`.
+- For application-only regression, restore the previous Vercel/Render deployment without modifying database records.
+- Keep SQLite and uploads until a separately reviewed cutover is validated.
+- If an approved database operation fails, stop writes and follow the approved backup restore plan. The importer does not automatically delete destination records.
+
+## Tracked deployment findings
+
+| Issue / severity | Affected files | Root cause | Implemented solution | Verification | Remaining risk / status |
+|---|---|---|---|---|---|
+| #17 — High | `Backend/services/sqlite-supabase-migration.js`, `scripts/migrate-sqlite-to-supabase.js`, `supabase/migrations/20261105000100_sqlite_application_data.sql` | Runtime still depends on SQLite for session, membership, payment, and audit state. | Added guarded migration preparation; no production traffic/read switch is enabled. | Local dry-run and isolated migration tests pass. | No production cutover or rollback rehearsal; open. |
+| #20 — Low | `.github/workflows/ci.yml`, `scripts/postgres-test-bootstrap.sql`, `scripts/postgres-migration-check.sql` | Supabase per-PR branch creation remains disabled. | Keep setting unchanged and use isolated PostgreSQL 15 validation in CI. | Local migrations replay twice; RLS/grant/constraint assertions pass. | Remote PR CI and owner acceptance remain pending; open. |
+| SEC-DEPLOY-01 — High | `supabase/migrations/20261104000100_restrict_direct_blog_writes.sql` | Security grant migration is not applied to a live project. | Keep rollout approval- and backup-gated. | Isolated grant checks pass; live state not queried. | Production direct-write grants remain unverified; deployment blocker. |
+
+## Verified and unverified
+
+The public backend health endpoint returned HTTP 200 with Supabase reported configured and connected. The Vercel `/blogs` page and homepage loaded; the 390px homepage check found no horizontal overflow. Local lint/tests/coverage/build/audit and isolated PostgreSQL migration replay passed.
+
+Live provider OAuth, email reset, Razorpay payments/webhooks, production Supabase grants/Storage, private platform variables, backup/PITR, production migration, and complete Lighthouse/mobile accessibility checks were not verified.

@@ -1,6 +1,18 @@
 # Draftly
 
 A responsive editorial blogging platform built from the existing HTML, CSS, and vanilla JavaScript site. Production article content and media use Supabase; SQLite stores account mappings, sessions, memberships, payments, and local-development data.
+
+## Current release-readiness status
+
+This branch prepares an additive Supabase schema and an idempotent, guarded importer for SQLite-owned application records. It does **not** switch application reads/writes to Supabase or authorize a production cutover. SQLite remains the source for app sessions, memberships, payments, and audit records. Do not remove the SQLite disk or run a production data/schema migration without explicit approval and a verified backup.
+
+The importer dry-run is read-only and can inventory the local SQLite database without Supabase credentials:
+
+```sh
+npm run migrate:supabase:dry-run
+```
+
+The local database used during this work contained no user-generated records; this is not evidence about production data. The migration and 90% coverage issues remain open until their full acceptance criteria are verified. See `DATABASE_MIGRATION.md`, `TEST_REPORT.md`, and `PRODUCTION_READINESS_REPORT.md`.
 ## Demo video
 
 [![Watch the Draftly demo on YouTube](https://img.youtube.com/vi/TXyxLvZlJio/hqdefault.jpg)](https://www.youtube.com/watch?v=TXyxLvZlJio)
@@ -80,6 +92,8 @@ supabase migration list --linked
 ```
 
 The project URL is `https://tsmkeivqvqnyfcmaqbhb.supabase.co`. The CLI prompts for the database password during linking; enter it only in that prompt and do not put it in source, a command argument, or committed files. If it contains reserved characters, the CLI prompt avoids connection-string encoding concerns. Configure `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SESSION_SECRET`, `PUBLIC_APP_URL` (Vercel origin), `BACKEND_PUBLIC_URL` (Render origin), and `FRONTEND_ORIGIN` (Vercel origin) in Render's private environment settings. Keep `SUPABASE_SECRET_KEY` on the backend only. `/api/health` probes whether the Supabase `profiles` relation is queryable after migration.
+
+Do not run `supabase db push --linked` against production as part of this branch. First validate migrations in the isolated PostgreSQL CI job, review the target project's migration history and schema, obtain explicit owner approval, and verify a restorable backup. The SQLite importer also requires `MIGRATION_APPROVED=true` and an independently verified backup; its dry-run never writes to Supabase.
 
 In Supabase Auth settings, enable email confirmations and set password minimum length to 12 with lowercase, uppercase, and numeric characters required. Set Site URL to `PUBLIC_APP_URL` and add `${BACKEND_PUBLIC_URL}/auth/callback*` to the allowed redirect URLs. Customize both the Confirm signup and Reset Password email templates so their link uses the supplied redirect and token hash, for example:
 
@@ -224,6 +238,8 @@ npm run build
 npm run migrate:supabase:dry-run
 ```
 
+`npm run test:coverage` currently enforces a regression floor of 82% lines, 60% branches, and 80% functions. This is below the requested 90% target; see `TEST_REPORT.md` and issue #16.
+
 Only run the apply migration after approval and a verified backup:
 
 ```sh
@@ -233,8 +249,12 @@ npm run migrate:supabase
 Security, audit, fix, test, migration and deployment details are maintained in:
 
 - `AUDIT_REPORT.md`
+- `ISSUE_REPORT.md`
 - `FIX_REPORT.md`
 - `SECURITY_REPORT.md`
 - `TEST_REPORT.md`
+- `PERFORMANCE_REPORT.md`
 - `DATABASE_MIGRATION.md`
 - `DEPLOYMENT_GUIDE.md`
+- `PRODUCTION_READINESS_REPORT.md`
+- `CHANGELOG.md`

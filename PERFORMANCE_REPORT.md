@@ -1,27 +1,19 @@
 # Draftly Performance and Frontend Report
 
-## Measurements
+## Verified observations
 
-- Static browser spot checks at a 390px viewport found `document.documentElement.scrollWidth === innerWidth` on the home, about, editor, and pricing pages.
-- Images checked into `Frontend/images/` are approximately 8–240 KB each; aggregate listed image payload is about 656 KB before browser caching/compression. Existing pages use responsive CSS and selected images use lazy loading.
-- The production frontend build completed successfully.
+- Production frontend home page loaded in a browser at a 390px viewport. `document.documentElement.scrollWidth` equaled `innerWidth` (390px), and a main landmark was present.
+- The deployed `/blogs` page loaded and rendered its public article list and search/category/tag/sort controls.
+- The production frontend build completed locally.
+- Existing list APIs use bounded pagination/aggregation in the reviewed paths; no full production load test was run.
 
-These are static/local measurements, not production user metrics. No Lighthouse, Web Vitals, network-throttling, backend load, or Supabase query benchmark was run; therefore no performance score or production bottleneck is claimed.
+## Findings
 
-## Code and Asset Review
+| ID | Severity | Affected files | Root cause | Solution/status |
+|---|---|---|---|---|
+| PERF-01 | Low | Frontend assets and public routes | No Lighthouse/Web Vitals baseline was captured in this work; real-device performance and Core Web Vitals are unknown. | Keep as a measurement gap. Capture preview-based Lighthouse and LCP/CLS/INP before making performance claims. |
+| PERF-02 | Medium | `server.js`, `Backend/config/database.js`, `render.yaml` | SQLite-backed sessions and account/payment data are configured for one backend instance. | Documented the single-instance constraint; shared session/database migration is required before horizontal scaling. No scaling change made. |
 
-- Public article pages are server-rendered for metadata and initial content; images include explicit dimensions in generated article cards/content.
-- The existing frontend remains static HTML, CSS, and vanilla JavaScript; no framework or image-processing dependency was introduced.
-- Production article/profile media already uploads to the Supabase `blog-images` bucket through the backend. Local mode writes to the filesystem.
-- API results for listing pages use bounded pagination and aggregate Supabase engagement queries; no unbounded list endpoint was observed in the reviewed paths.
+## Not measured
 
-## Follow-up Opportunities
-
-- Record Lighthouse/Web Vitals baselines against a preview deployment and optimize based on measured LCP/CLS/INP.
-- Consider responsive AVIF/WebP variants for large editorial images if field measurements identify image transfer as the bottleneck.
-- Replace the SQLite session/payment store before horizontal scaling; the current Render deployment configuration is single-instance.
-- Add query/load tests before increasing article volume or changing list limits.
-
-## Verification Boundary
-
-The local static browser did not have a backend, so its expected API 404s are not representative of a deployed site. No paid service or production traffic was used.
+No Lighthouse score, production network trace, CPU/memory profile, API latency benchmark, backend load test, image-transfer comparison, or before/after Core Web Vitals measurement was performed. No 90+ Lighthouse target is claimed. The 390px check verifies only the observed page width, not all routes/devices or assistive technology behavior.
