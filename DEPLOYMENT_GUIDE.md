@@ -58,3 +58,5 @@ Review GitHub Actions checks and the Vercel preview. Test auth, password recover
 ## Current Verification Boundary
 
 Local builds, tests, dependency audit, and isolated PostgreSQL migrations passed. Live Vercel/Render/Supabase settings, production secrets, provider callbacks, backups/PITR, and Razorpay webhooks were not accessed.
+
+The Supabase Preview check on PR #18 was skipped because the project integration reports that “Creating a new preview branch per PR is disabled.” No preview setting or paid service was enabled. The project owner can review the choice and cost implications under [#20](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20).
