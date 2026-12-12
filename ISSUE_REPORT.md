@@ -13,7 +13,7 @@ Three verified defects were fixed on this branch: direct Supabase writes could b
 Two verified items remain open and are tracked for follow-up:
 
 1. The SQLite-to-Supabase transfer covers only profiles, categories, articles, comments, likes, and newsletter subscriptions. Contact messages, payment/membership/audit records, and local media are not transferred. SQLite sessions should not be copied because they contain authentication tokens.
-2. Line coverage is 78.78%, below the requested 90%; CI has no coverage threshold.
+2. Line coverage is below the requested 90%; latest local Node.js 24 result is 72.51%. CI has no coverage threshold.
 
 No evidence established a live deployment defect. Live OAuth, email reset, Razorpay credentials, Vercel/Render environment values, and Supabase project settings were not tested.
 
@@ -65,7 +65,7 @@ No evidence established a live deployment defect. Live OAuth, email reset, Razor
 ### QA-001 — Medium — Coverage is below the requested 90% — Open
 
 - **Affected files:** `package.json`, `.github/workflows/ci.yml`, `Backend/tests/`, `scripts/`.
-- **Evidence:** `npm run test:coverage` reports **78.78% lines, 58.89% branches, and 74.34% functions** across instrumented files.
+- **Evidence:** Latest local Node.js 24 `npm run test:coverage` reports **72.51% lines, 52.70% branches, and 67.47% functions** across instrumented files. An earlier Node.js 22.24.0 run recorded **78.78% lines, 58.89% branches, and 74.34% functions**; the discrepancy needs resolution on the required Node.js 22 CI runner.
 - **Root cause:** Production Supabase, migration-apply, OAuth recovery, and several error/edge paths are not exercised by the current automated suite.
 - **Recommended solution:** Add focused tests for uncovered production data paths and establish a meaningful coverage threshold without excluding production modules or weakening tests.
 - **Verification:** The current suite passes, but the 90% target is not met. No threshold was added to disguise this result.

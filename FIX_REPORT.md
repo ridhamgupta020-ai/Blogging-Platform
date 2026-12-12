@@ -15,9 +15,12 @@
 
 ## Verification
 
-The previous validation used Node.js 22.24.0. Final validation is pending after the migration-guard and report updates.
-
-- Prior checks: `npm ci`, lint, tests, coverage, build, and production dependency audit passed. Final results are recorded in [TEST_REPORT.md](./TEST_REPORT.md).
+- Final local checks used Node.js 24.13.0 because Node.js 22 was unavailable. `npm ci` passed with an `EBADENGINE` warning; the project and CI require Node.js 22.x.
+- `npm run lint` — passed.
+- `npm test` — passed, 20 tests.
+- `npm run test:coverage` — passed, 20 tests; 72.51% lines, 52.70% branches, 67.47% functions. The requested 90% is not met. An earlier Node 22 run measured 78.78%, 58.89%, and 74.34%; reconcile this discrepancy on the Node 22 CI runner.
+- `npm run build` — passed.
+- `npm audit --omit=dev` — zero known production dependency vulnerabilities.
 - Supabase migrations were applied twice to an isolated PostgreSQL 15.19 database with Supabase-compatible auth/storage stubs. Verified blog RLS, denied direct article writes for client roles, retained service-role writes/public reads, and contact-message grants.
 - A static browser spot check at 390px found no horizontal overflow on home, about, editor, and pricing pages; checked inputs had labels. This does not replace a production Lighthouse or assistive-technology audit.
 
