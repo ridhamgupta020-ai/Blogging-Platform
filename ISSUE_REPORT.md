@@ -10,11 +10,11 @@ The audit used repository inspection, Node.js 22 tests, lint, dependency audit, 
 
 Three verified defects were fixed on this branch: direct Supabase writes could bypass article sanitization; CSP depended on unsafe inline scripts; and valid Razorpay signatures were decoded incorrectly. Payment verification also compared historical orders with the current plan price. Supabase image uploads and the core OAuth/article workflows have code-level or mocked regression coverage.
 
-Three verified items remain open and are tracked for follow-up:
+Two verified items remain open and are tracked for follow-up:
 
 1. The SQLite-to-Supabase transfer covers only profiles, categories, articles, comments, likes, and newsletter subscriptions. Contact messages, payment/membership/audit records, and local media are not transferred. SQLite sessions should not be copied because they contain authentication tokens.
 2. Line coverage is below the requested 90%; the latest Node.js 22 CI result is 79.00%. CI has no coverage threshold.
-3. The Supabase Preview check is skipped because creating a preview branch per PR is disabled in the project integration. This is a project-owner decision; it was not enabled during the audit.
+The owner decision is to keep Supabase preview branches disabled and use isolated local PostgreSQL migration validation as the CI substitute. No project setting or paid service was changed; the decision is recorded in [#20](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20).
 
 No evidence established a live deployment defect. Live OAuth, email reset, Razorpay credentials, Vercel/Render environment values, and Supabase project settings were not tested.
 
@@ -72,15 +72,15 @@ No evidence established a live deployment defect. Live OAuth, email reset, Razor
 - **Verification:** The current suite passes, but the 90% target is not met. No threshold was added to disguise this result.
 - **Tracking:** [#16 — Raise meaningful coverage to 90% and enforce it in CI](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/16).
 
-### OPS-001 — Low — Supabase PR preview branches are disabled — Open
+### OPS-001 — Low — Supabase PR preview branches are disabled — Decision accepted
 
 - **Affected area:** Supabase project integration settings and PR migration validation.
 - **Evidence:** The Supabase Preview check for PR #18 reports, “Creating a new preview branch per PR is disabled. You can re-enable it in Project Integrations Settings.” The check is skipped, not failed.
 - **Root cause:** Preview-branch creation is disabled for this Supabase project integration.
 - **Impact:** PRs do not get an ephemeral Supabase database preview. Migrations were instead applied twice to an isolated local PostgreSQL 15.19 instance, which does not validate the live project's dashboard settings or provider behavior.
-- **Recommended solution:** Ask the project owner whether previews are desired and supported, review resource/cost implications, and enable only with explicit approval. If not approved, document isolated PostgreSQL as the intended validation path.
-- **Verification:** GitHub check metadata exposes the disabled-setting reason. No Supabase project setting was changed.
-- **Tracking:** [#20 — Review the disabled Supabase preview-branch integration](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20).
+- **Decision:** Keep preview-branch creation disabled; use isolated local PostgreSQL migration validation as the intended CI substitute.
+- **Verification:** The owner chose to keep the integration disabled. No Supabase project setting or paid feature was changed.
+- **Tracking:** Decision recorded in [#20 — Review the disabled Supabase preview-branch integration](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20).
 
 ## Confirmed Architecture and Deployment Notes
 
@@ -92,9 +92,9 @@ No evidence established a live deployment defect. Live OAuth, email reset, Razor
 
 ## Severity Summary
 
-| Severity | Resolved in branch | Open |
+| Severity | Resolved / accepted | Open |
 |---|---:|---:|
 | Critical | 0 | 0 |
 | High | 1 | 1 |
 | Medium | 3 | 1 |
-| Low | 0 | 1 |
+| Low | 1 | 0 |
