@@ -1,100 +1,58 @@
-# Draftly Production-Readiness Audit
+# Draftly Issue Report
 
-**Audit date:** 2026-12-12  
-**Branch:** `fix/draftly-production-readiness`  
-**Scope:** Frontend, Express API, authentication/session handling, Supabase schema and Storage, payments, CI/deployment configuration, migrations, tests, and static performance/accessibility checks.
+## Executive status
 
-The audit used repository inspection, Node.js 22 tests, lint, dependency audit, a production frontend build, an isolated PostgreSQL 15.19 instance, and a local responsive browser check. No production service, database, credential, or paid feature was accessed. The source SQLite database was not available.
+The branch `fix/draftly-final-production` includes a guarded SQLite-to-Supabase import path, additive destination schema, isolated PostgreSQL CI validation, migration regression tests, and a coverage floor. It does not complete production cutover or meet the requested 90% coverage target. No production database, secrets, or paid services were accessed.
 
-## Executive Summary
+## Tracked issues
 
-Three verified defects were fixed on this branch: direct Supabase writes could bypass article sanitization; CSP depended on unsafe inline scripts; and valid Razorpay signatures were decoded incorrectly. Payment verification also compared historical orders with the current plan price. Supabase image uploads and the core OAuth/article workflows have code-level or mocked regression coverage.
+### #16 — Raise meaningful test coverage to 90%
 
-Two verified items remain open and are tracked for follow-up:
+- **Severity:** Medium
+- **Affected files:** `package.json`, `.github/workflows/ci.yml`, `Backend/tests/`, `scripts/`
+- **Root cause:** Production API branches and several auth/payment/error paths remain untested.
+- **Implemented solution:** Added regression tests for SQLite migration schema drift, migration replay/media/identity safeguards; CI's `npm run test:coverage` enforces a current progress floor of 82% lines, 60% branches, and 80% functions.
+- **Verification:** Full suite passes (26 tests). Actual coverage is 82.87% lines, 60.56% branches, and 80.55% functions under Node.js 22.
+- **Remaining risk:** All three metrics remain below 90%; this issue stays open. No production modules are excluded.
+- **Status:** Open.
 
-1. The SQLite-to-Supabase transfer covers only profiles, categories, articles, comments, likes, and newsletter subscriptions. Contact messages, payment/membership/audit records, and local media are not transferred. SQLite sessions should not be copied because they contain authentication tokens.
-2. Line coverage is below the requested 90%; the latest Node.js 22 CI result is 79.00%. CI has no coverage threshold.
-The owner decision is to keep Supabase preview branches disabled and use isolated local PostgreSQL migration validation as the CI substitute. No project setting or paid service was changed; the decision is recorded in [#20](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20).
+### #17 — Complete SQLite-to-Supabase migration
 
-No evidence established a live deployment defect. Live OAuth, email reset, Razorpay credentials, Vercel/Render environment values, and Supabase project settings were not tested.
+- **Severity:** High
+- **Affected files:** `Backend/services/sqlite-supabase-migration.js`, `scripts/migrate-sqlite-to-supabase.js`, `supabase/migrations/20261105000100_sqlite_application_data.sql`
+- **Root cause:** Previous migration support handled content only, leaving SQLite-owned membership/payment/audit/contact data and local media outside a complete cutover.
+- **Implemented solution:** Added additive restricted destination tables, verified Auth identity requirements, deterministic mappings, replay-safe upserts, foreign-key/ownership checks, media upload and checksum checks, source/destination reconciliation, dry-run inventory, and explicit approval plus verified-backup guards. Sessions are excluded by design.
+- **Verification:** Fixture migration tests pass; all repository migrations replay twice in isolated PostgreSQL 15; local dry-run completed without Supabase credentials or writes.
+- **Remaining risk:** No production apply, live Auth/Storage validation, or runtime read/write cutover occurred. SQLite remains required by the app. Keep open.
+- **Status:** Open.
 
-## Findings
+### #20 — Supabase Preview integration
 
-### SEC-001 — High — Stored XSS through direct Supabase article writes — Fixed in branch; production migration pending
+- **Severity:** Low
+- **Affected files:** `.github/workflows/ci.yml`, `scripts/postgres-test-bootstrap.sql`, `scripts/postgres-migration-check.sql`, `DATABASE_MIGRATION.md`
+- **Root cause:** Supabase's per-PR preview-branch integration is disabled for this project.
+- **Implemented solution:** Preserved the owner decision to keep previews disabled and added isolated PostgreSQL 15 migration replay/assertions to CI; documented that local PostgreSQL does not verify live Supabase settings or provider behavior.
+- **Verification:** Local PostgreSQL migrations replayed twice and RLS/grant/constraint/visibility assertions passed. Remote GitHub Actions verification is pending publication of this branch.
+- **Remaining risk:** Project plan/cost constraints and live Supabase behavior were not independently inspected. No preview setting or paid feature was changed.
+- **Status:** Open pending CI and issue-owner acceptance; do not enable previews without explicit approval.
 
-- **Affected files:** `supabase/migrations/20261102000100_shared_content.sql`, new `supabase/migrations/20261104000100_restrict_direct_blog_writes.sql`, `Backend/services/supabase-content.js`, `Backend/services/public-pages.js`, `server.js`, `Frontend/js/blog-page.js`.
-- **Evidence:** The earlier migration granted authenticated users article insert/update/delete privileges. A user could write unsanitized `blogs.content` directly with Supabase Auth, bypassing Express. Article content is rendered as HTML in server and browser views.
-- **Root cause:** Sanitization was enforced at the application write boundary only, while Supabase granted a second, client-accessible write path.
-- **Fix:** The additive migration revokes direct article writes from `anon` and `authenticated` and grants writes to `service_role`. A shared allowlist sanitizer now runs on API reads, Supabase mappings, and server-rendered articles, protecting existing unsafe rows as well.
-- **Verification:** Regression tests inject script and event-handler payloads through direct database-style content and assert they are removed while safe formatting remains. All migrations applied twice to isolated PostgreSQL 15.19; public reads and service-role writes remained available, and client writes were denied.
-- **Release limitation:** The migration has not been applied to any live Supabase project. Keep the issue open until reviewed and deployed with the normal approval/backup process.
+## Pull request review
 
-### SEC-002 — Medium — CSP allowed inline JavaScript — Fixed
+- **PR #15:** Current GitHub metadata showed an open PR with `changed_files=0`, no additions/deletions, base `fix/draftly-production-readiness`, and head `main`. It contains no unique changes in that comparison; recommend closing it rather than merging an empty changeset. No action was taken.
+- **PRs #18 and #21:** Their already-merged changes are preserved by basing this branch on the latest fetched `main`.
+- **Final PR:** Not yet created in this report revision; create it only after local verification and push. Do not merge automatically.
 
-- **Affected files:** `server.js`, `Frontend/pages/about.html`, `Frontend/pages/short.html`, `Frontend/pages/editor.html`, `Frontend/js/about-page.js`, `Frontend/js/editor-page.js`.
-- **Evidence:** `script-src` included `'unsafe-inline'`; two pages contained inline scripts and the editor used inline event-handler attributes.
-- **Root cause:** Older page-specific behavior and editor toolbar controls were embedded in HTML.
-- **Fix:** Moved page logic into same-origin JavaScript, replaced editor inline event handlers with data attributes and delegated listeners, and removed `'unsafe-inline'` from `script-src`.
-- **Verification:** API tests assert the response CSP no longer permits inline scripts; repository scan found no executable inline scripts or inline event-handler attributes in page HTML.
+## Additional verified findings
 
-### PAY-001 — Medium — Valid Razorpay HMAC signatures rejected — Fixed
+| ID | Severity | Affected files | Root cause | Solution/status |
+|---|---|---|---|---|
+| MIG-DRYRUN-01 | Medium | `Backend/services/sqlite-supabase-migration.js`, `scripts/migrate-sqlite-to-supabase.js` | The actual local SQLite file predates optional `contact_messages` and `legacy_import_records` tables; the first dry run aborted while counting an absent table. | Fixed by treating only these known optional tables as empty, reporting them, and rejecting absent required tables. Regression tests and actual dry run pass. |
+| SEC-DEPLOY-01 | High | `supabase/migrations/20261104000100_restrict_direct_blog_writes.sql` | The security migration that revokes direct client writes is branch code and has not been applied to any live project. | Keep production rollout gated on owner approval and verified backup; live grant state remains unverified. |
 
-- **Affected files:** `Backend/routes/api.js`, `Backend/tests/api.test.js`.
-- **Evidence:** Razorpay sends a 64-character hexadecimal SHA-256 signature, but verification compared its UTF-8 bytes with the raw 32-byte HMAC digest, so valid signatures failed.
-- **Root cause:** The supplied hex digest was decoded using the wrong encoding.
-- **Fix:** Validate the 64-hex-character format and decode using `"hex"` before constant-time comparison.
-- **Verification:** A mocked checkout/order followed by a locally generated valid Razorpay HMAC activates the paid plan; invalid signatures remain rejected.
+## Superseded audit snapshot
 
-### PAY-002 — Medium — Repricing could reject an already-created order — Fixed
+The older numbered audit snapshot (`ISSUE_REPORT 2.md`, dated 2026-12-11) contained earlier findings from before the latest merged changes. Current source inspection confirms the relevant protections/paths now exist for private dashboard content and article editing, SSR `/blogs` API scripts and absolute links, editor preview sanitization and autosave timer clearing, Supabase upload signature checks, Supabase ID validation, like/comment input validation, admin price validation, payment webhooks, expired-session cleanup, aggregate RPCs, canonical metadata, frontend linting, and ignored build output. These checks are source-level confirmation, not end-to-end verification of every route.
 
-- **Affected files:** `Backend/routes/api.js`, `Backend/tests/api.test.js`.
-- **Evidence:** Verification compared the stored order amount against the current plan price; an admin price update between order creation and payment invalidated the customer's original order.
-- **Root cause:** The current catalog price was used instead of the immutable transaction amount.
-- **Fix:** Match the selected plan by its stored plan ID and record the transaction's stored amount as the amount paid.
-- **Verification:** Regression test creates a 500 INR order, changes the plan price to 600 INR, and verifies the original signed payment for 500 INR.
+Comprehensive accessibility and assistive-technology testing, profile email-change UX, all historical low-severity items, and full frontend E2E remain unverified. They are not represented as fixed or closed based only on the old snapshot.
 
-### DATA-001 — High — SQLite-to-Supabase cutover does not cover all persisted data — Open
-
-- **Affected files:** `Backend/config/database.js`, `scripts/migrate-sqlite-to-supabase.js`, `supabase/migrations/`.
-- **Evidence:** The SQLite schema includes contact messages, membership assignments, payment transactions, webhook events, and membership audit records. The migration script transfers profiles, categories, articles, comments, likes, and newsletter subscriptions only. Local upload files are not copied to Supabase Storage; the Supabase profile migration drops local-path avatar values. No complete destination schema/copy path exists for the omitted records.
-- **Root cause:** Content migration was implemented as a partial first phase, not a complete application-data cutover.
-- **Impact:** Switching reads/writes or retiring SQLite before completing and reconciling these categories would leave records or media behind. Sessions contain Supabase access/refresh tokens and should be invalidated/re-authenticated rather than copied.
-- **Recommended solution:** Inventory and reconcile source/target row counts; design a privacy-safe migration for contact/payment/audit data; upload and verify referenced media; validate identity mappings against confirmed Supabase users; retain SQLite and a rollback window. No production migration was run.
-- **Verification:** The dry-run now works without Supabase credentials, reports the uncovered categories, and apply mode requires explicit `MIGRATION_APPROVED=true` plus a separate SQLite backup whose integrity and row counts match the source. Those controls do not make the current partial data migration complete.
-- **Tracking:** [#17 — Complete the SQLite-to-Supabase data cutover safely](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/17).
-
-### QA-001 — Medium — Coverage is below the requested 90% — Open
-
-- **Affected files:** `package.json`, `.github/workflows/ci.yml`, `Backend/tests/`, `scripts/`.
-- **Evidence:** The required Node.js 22 GitHub Actions run reports **79.00% lines, 58.87% branches, and 74.41% functions** across instrumented files. A separate local Node.js 24 run reports **72.51% lines, 52.70% branches, and 67.47% functions**. The project remains below the requested 90% on both runtimes.
-- **Root cause:** Production Supabase, migration-apply, OAuth recovery, and several error/edge paths are not exercised by the current automated suite.
-- **Recommended solution:** Add focused tests for uncovered production data paths and establish a meaningful coverage threshold without excluding production modules or weakening tests.
-- **Verification:** The current suite passes, but the 90% target is not met. No threshold was added to disguise this result.
-- **Tracking:** [#16 — Raise meaningful coverage to 90% and enforce it in CI](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/16).
-
-### OPS-001 — Low — Supabase PR preview branches are disabled — Decision accepted
-
-- **Affected area:** Supabase project integration settings and PR migration validation.
-- **Evidence:** The Supabase Preview check for PR #18 reports, “Creating a new preview branch per PR is disabled. You can re-enable it in Project Integrations Settings.” The check is skipped, not failed.
-- **Root cause:** Preview-branch creation is disabled for this Supabase project integration.
-- **Impact:** PRs do not get an ephemeral Supabase database preview. Migrations were instead applied twice to an isolated local PostgreSQL 15.19 instance, which does not validate the live project's dashboard settings or provider behavior.
-- **Decision:** Keep preview-branch creation disabled; use isolated local PostgreSQL migration validation as the intended CI substitute.
-- **Verification:** The owner chose to keep the integration disabled. No Supabase project setting or paid feature was changed.
-- **Tracking:** Decision recorded in [#20 — Review the disabled Supabase preview-branch integration](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20).
-
-## Confirmed Architecture and Deployment Notes
-
-- Production requires Supabase configuration. Supabase stores production article/profile/comment/like/newsletter data and the `blog-images` bucket; SQLite remains responsible for app-user mappings, sessions, memberships, payments, audit records, and local-mode storage.
-- `render.yaml` configures `FRONTEND_API_PROXY=true`; Vercel rewrites `/api`, `/auth`, and `/uploads` to Render. The backend session store is SQLite-backed and therefore remains a single-instance scaling constraint.
-- Razorpay credentials are required for checkout. Missing credentials return an explicit unavailable response; no demo payment activates membership.
-- `npm audit --omit=dev` reported zero known production dependency vulnerabilities.
-- No production secrets or database records were queried. The status of dashboard-side OAuth/email settings, live Supabase migrations, backup/PITR, and deployment secrets remains unverified.
-
-## Severity Summary
-
-| Severity | Resolved / accepted | Open |
-|---|---:|---:|
-| Critical | 0 | 0 |
-| High | 1 | 1 |
-| Medium | 3 | 1 |
-| Low | 1 | 0 |
+No additional issues are labeled fixed without passing local verification. See `SECURITY_REPORT.md`, `TEST_REPORT.md`, and `PRODUCTION_READINESS_REPORT.md` for evidence and limits.

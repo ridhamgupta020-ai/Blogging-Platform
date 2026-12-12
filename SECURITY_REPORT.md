@@ -1,41 +1,54 @@
 # Draftly Security Report
 
-**Scope:** Static code review, targeted integration tests, isolated PostgreSQL migration validation, and dependency audit. No live production endpoint, account, database, or credential was accessed.
+## Scope and result
 
-## Findings
+Reviewed authentication/session flows, route-level authorization and CSRF controls, article sanitization, upload validation, Supabase schema/grants/RLS, the SQLite importer, Razorpay verification, headers/CSP, and dependency audit. A focused security-review agent examined the security-sensitive changes and found no new exploitable vulnerability in that scope.
 
-### High — Stored XSS through direct Supabase article writes — Fixed in branch; deployment pending
+No live production database, account, secret, OAuth provider, payment, or paid service was accessed. The source branch changes have not been deployed to production.
 
-Authenticated Supabase users previously had direct insert/update/delete grants on `public.blogs`. That let a user bypass the Express write sanitizer. Article content is rendered as HTML in server and browser views, so a stored payload could execute for readers.
+## Security findings and fixes
 
-**Remediation:** New migration revokes article write grants from `anon` and `authenticated`, explicitly preserves `service_role` writes, and retains public reads. Shared sanitization now applies at Supabase mapping, SQLite API read, and server-render boundaries to protect existing rows.
+### SEC-001 — High — Direct client article writes could bypass sanitization
 
-**Verification:** Regression tests cover script tags, event handlers, malicious links, and safe formatted content. The new and existing migrations ran twice in isolated PostgreSQL 15.19; client writes were denied and backend writes/public reads retained.
+- **Affected files:** `supabase/migrations/20261102000100_shared_content.sql`, `supabase/migrations/20261104000100_restrict_direct_blog_writes.sql`, `Backend/services/supabase-content.js`, `Backend/services/public-pages.js`, `Frontend/js/blog-page.js`
+- **Root cause:** Authenticated clients previously had article write privileges in addition to the sanitized Express API path.
+- **Solution:** The additive grant migration revokes direct article insert/update/delete for `anon` and `authenticated`, retains public reads, and permits trusted `service_role` writes. Article HTML is sanitized at relevant read/render boundaries to protect older content too.
+- **Verification:** Sanitizer regression cases cover scripts, event handlers, unsafe links, and supported formatting. PostgreSQL migration replay and grant assertions pass in isolated PostgreSQL 15.
+- **Remaining risk/status:** Migration is not applied to production. The current live grant state is unknown; release requires approval, backup, and post-migration verification. Code fix present; deployment remains a gate.
 
-**Deployment status:** The migration has not been applied to production. Until an approved migration deploys, the production database may retain its previous grants.
+### SEC-002 — Medium — Inline-script CSP exception
 
-### Medium — Inline-script CSP exception — Fixed in branch
+- **Affected files:** `server.js`, `Frontend/pages/`, `Frontend/js/`
+- **Root cause:** Inline scripts and event handlers required `'unsafe-inline'` in the previous `script-src`.
+- **Solution:** Page logic and event handling were moved to same-origin JavaScript; `script-src` no longer includes `'unsafe-inline'`.
+- **Verification:** API response header tests and page review pass.
+- **Remaining risk/status:** `style-src` retains an inline-style exception for existing UI behavior; tightening it requires compatibility testing. Code fix present.
 
-The previous `script-src` allowed `'unsafe-inline'` to support inline page scripts and editor event handlers. These were moved to same-origin JavaScript and CSP now omits that exception. A response-header integration assertion and repository scan verify the change.
+### PAY-001 — Medium — Razorpay HMAC signature decoding
 
-### Medium — Razorpay signature parsing — Fixed in branch
+- **Affected files:** `Backend/routes/api.js`, `Backend/tests/api.test.js`
+- **Root cause:** The 64-character hexadecimal signature was compared as UTF-8 bytes against a binary digest.
+- **Solution:** Validate its hex form, decode as hex, and compare with a constant-time primitive.
+- **Verification:** A locally generated valid signature succeeds; invalid signatures remain rejected in mocked payment tests.
+- **Remaining risk/status:** Live Razorpay account/webhook configuration was not tested. Code fix present.
 
-The prior verification compared the raw HMAC bytes to the UTF-8 representation of the hexadecimal signature. This rejected genuine Razorpay signatures. The verifier now validates and hex-decodes the signature before constant-time comparison; the mocked checkout test verifies a valid payment and invalid-signature rejection.
+## Controls reviewed
 
-## Existing Controls Reviewed
+- Server-side session storage with HTTP-only cookies; session tokens are excluded from migration.
+- CSRF tokens on state-changing API routes.
+- Owner-scoped article/comment authorization and server-side validation.
+- Parameterized SQLite queries.
+- HTML allowlist sanitization plus text rendering for user profile/comment content.
+- Upload type/size checks and signature validation; user-scoped Storage paths.
+- Payment activation depends on server-side order/signature verification; demo/unconfigured checkout does not grant paid membership.
+- Supabase payment, webhook, audit, and migration tables are restricted to `service_role`; isolated tests check grants and RLS.
+- `npm audit` completed with zero reported vulnerabilities for the dependency tree at validation time.
 
-- Secure, HTTP-only server sessions; session contents are stored server-side in SQLite.
-- CSRF token enforcement for state-changing API routes.
-- Credentialed same-origin proxy configuration in `vercel.json` and `render.yaml`.
-- Supabase RLS and route-level ownership checks.
-- Image MIME allowlisting, size limits, and magic-byte validation; Supabase Storage uses user-prefixed object paths and non-upserting unique names.
-- Article/comment sanitization, plain-text comment rendering, parameterized SQLite queries, and constant-time payment signature comparison.
-- Password recovery destroys the app session after password update; logout also destroys the local session.
+## Residual risk and verification boundary
 
-## Residual Risks and Limits
+- The Supabase grant migration is not live; production grants and stored content were not queried. Do not mark the production XSS risk resolved until the migration is applied and verified with approval and a backup.
+- SQLite remains the source for sessions, memberships, payments, and audit records. The migration importer is not a production cutover.
+- Supabase Auth templates/providers, Storage policies, CORS environment values, backup/PITR, production environment variables, and Razorpay webhook configuration were not remotely inspected.
+- The Node.js security audit is point-in-time and cannot rule out unknown vulnerabilities.
 
-- `style-src` retains `'unsafe-inline'`; no executable script allowance remains. Tightening inline styles needs a separate compatibility review because UI code uses dynamic styles.
-- SQLite is the shared session and payment store. Render configuration is single-instance; scaling to multiple instances requires a shared session/data design.
-- The migration script transfers only a subset of SQLite data. No production cutover is safe until the remaining records/assets and identity mappings have an approved, tested plan.
-- Dashboard configuration, key rotation, Supabase Auth templates/providers, storage bucket state, Razorpay live webhook setup, and backup/PITR were not remotely inspected.
-- `npm audit --omit=dev` reported zero known production dependency vulnerabilities; this is not a guarantee against unknown vulnerabilities.
+No additional code-level exploitable vulnerability was confirmed by the focused security review.

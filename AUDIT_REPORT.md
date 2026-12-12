@@ -1,11 +1,11 @@
 # Draftly Audit Summary
 
-This file is the executive summary for the current audit on `fix/draftly-production-readiness`.
+This executive summary is superseded by `PRODUCTION_READINESS_REPORT.md`, which records the current branch status and evidence.
 
-- **Fixed in this branch:** Supabase article-write bypass and stored-XSS exposure (read-time sanitization plus a pending additive SQL migration), inline-script CSP exception, Razorpay signature decoding, and plan-repricing verification.
-- **Open:** the SQLite-to-Supabase migration omits persisted data/media and Node.js 22 CI coverage is 79.00% (below the requested 90%). Tracked in [#17](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/17) (migration) and [#16](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/16) (coverage).
-- **Decision:** Supabase PR previews remain disabled by owner choice; isolated local PostgreSQL validation is the intended CI substitute. Recorded in [#20](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20).
-- **Validation:** Local Node.js 24.13.0 `npm ci`, lint, 20 tests, build, and production dependency audit passed. Final Node.js 22 CI run 49004733209 passed lint, tests, coverage, and build. All repository migrations applied twice to isolated PostgreSQL 15.19 with key privilege assertions passing.
-- **Not verified:** live deployments, project secrets, production data, live OAuth/email recovery, Razorpay credentials, production backups, and Supabase dashboard/storage state.
+- **Branch:** `fix/draftly-final-production`, based on fetched `main`.
+- **Implemented:** Guarded/idempotent SQLite import preparation; additive Supabase data schema; isolated PostgreSQL 15 migration CI; regression coverage; coverage floors; read-time article sanitization; direct-client article-write restrictions in a pending migration; CSP inline-script removal; Razorpay HMAC decoding and stored-order repricing fixes.
+- **Not complete:** Application runtime cutover from SQLite, production migration approval/backup/verification, 90% line/branch/function coverage, and live provider/deployment checks.
+- **Open issues:** #16 (coverage), #17 (migration/cutover), and #20 (preview disabled/CI substitute pending remote verification).
+- **Production safeguards:** No production database or credentials were accessed or changed; no production migration was run; no PR was merged.
 
-See [ISSUE_REPORT.md](./ISSUE_REPORT.md), [SECURITY_REPORT.md](./SECURITY_REPORT.md), [TEST_REPORT.md](./TEST_REPORT.md), [PERFORMANCE_REPORT.md](./PERFORMANCE_REPORT.md), [DATABASE_MIGRATION.md](./DATABASE_MIGRATION.md), and [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md) for evidence and scope.
+See `ISSUE_REPORT.md`, `FIX_REPORT.md`, `SECURITY_REPORT.md`, `TEST_REPORT.md`, `PERFORMANCE_REPORT.md`, `DATABASE_MIGRATION.md`, and `DEPLOYMENT_GUIDE.md` for detailed findings and verification.

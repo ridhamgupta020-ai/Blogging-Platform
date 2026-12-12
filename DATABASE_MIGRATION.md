@@ -1,47 +1,53 @@
 # SQLite to Supabase PostgreSQL Migration
 
-## Safety Status
+## Status
 
-No production migration was executed. Do not remove the Render SQLite disk, disable SQLite writes, or switch production traffic solely because Supabase content APIs are enabled. The current migration script is a partial content transfer, not a complete application-data cutover.
+**Preparation only; no production migration or cutover was performed.** The application remains hybrid: Supabase Auth and production article/content APIs coexist with SQLite-owned sessions, account mappings, memberships, payments, and audit records. Keep the SQLite database and uploads until the complete migration is approved, executed, and reconciled.
 
-## Current Data Ownership
+Issue #17 (High) remains open. The importer provides a guarded, repeatable copy path but does not switch application reads/writes, migrate browser-local drafts, or establish production rollback.
 
-| Data | Current production store | Existing transfer |
+## Data inventory and destination mapping
+
+| Source (SQLite) | Destination | Import behavior / limitation |
 |---|---|---|
-| Verified credentials | Supabase Auth | Not copied by script |
-| App user mapping | SQLite `users` | Upserted to Supabase `profiles` when an ID is mapped |
-| Articles/categories | Supabase Postgres in production; SQLite in local mode | SQLite-to-Supabase upserts exist |
-| Comments/likes/newsletter | Supabase Postgres in production; SQLite in local mode | Upserts exist |
-| Contact messages | SQLite `contact_messages` | Not migrated, although a Supabase target table exists |
-| Membership plans/features | SQLite catalog/config | Not migrated; may be reseeded and reconciled |
-| Membership assignments | SQLite `user_memberships` | No target schema or transfer |
-| Payment transactions/webhook events/audit logs | SQLite | No target schema or transfer |
-| Profile/article images | Supabase Storage in production; local files in local mode | Local file transfer/reference reconciliation is not implemented |
-| Sessions | SQLite, including Supabase access/refresh tokens | Intentionally do not copy; require reauthentication or keep existing session store |
-| Browser-local drafts | Each user's browser storage | Separate user-confirmed import flow; not in the database migration |
+| `users` | Supabase Auth identity + `profiles` | Requires matching UUID and confirmed email or verified Google identity; password hashes are not transferred. |
+| `blogs` | `blogs`, `categories` | Stable IDs, original slug and timestamps preserved; article HTML sanitized and references reconciled. |
+| `comments`, `likes` | `comments`, `likes` | Ownership and referenced user/article mappings validated. |
+| `newsletter_subscribers` | `newsletter_subscribers` | Deterministic IDs and replay-safe mapping ledger. |
+| `contact_messages` | `contact_messages` | Imported when table exists; older sources without this optional table report it as absent/empty. |
+| `membership_plans`, `membership_features`, `plan_features` | Matching Supabase tables | Seed and source records are reconciled via stable IDs. |
+| `user_memberships` | `user_memberships` | User/plan references required; original state and timestamps retained. |
+| `payment_transactions`, `payment_webhook_events` | Matching payment tables | Unique order/event IDs and existing values retained; service-role-only access. |
+| `membership_audit_logs` | `membership_audit_logs` | User/plan references checked; service-role-only access. |
+| `legacy_imports`, `legacy_import_records` | `legacy_imports` | Existing links mapped; absent optional legacy table is reported. |
+| Local profile, cover, and inline images | Supabase Storage `blog-images` | Local/data-URL images are signature checked, uploaded to deterministic paths, downloaded again, and SHA-256 verified. Existing bucket images are downloaded and validated. |
+| External HTTPS image URLs | Same URL | Preserved but not copied; counted as a migration gap. |
+| `sessions` | None | Session tokens are intentionally excluded; users must reauthenticate after a separately planned cutover. |
+| Browser-local drafts | None in this importer | Existing user-confirmed import flow remains separate. |
 
-The script maps rows for profiles, categories, articles, comments, likes, and newsletter subscribers. It does not migrate local avatar paths, local upload objects, contact messages, membership/payment/audit records, or browser data.
+`sqlite_migration_records` is the source-to-destination mapping ledger. The importer verifies source IDs against ledger entries, checks that mapped destinations exist, and rejects conflicting ownership or identity mappings. Deterministic IDs and upserts make a replay idempotent.
 
-## Safe Dry Run
+## Safe dry run
 
-The dry run reads the configured SQLite database, needs no Supabase credentials, and prints source counts plus uncovered data categories:
+Run on the source or a reviewed copy; this mode is read-only and requires no Supabase credentials:
 
 ```sh
 npm run migrate:supabase:dry-run
 ```
 
-Set `DATABASE_PATH` to an isolated, reviewed SQLite copy. A missing source file is reported as blocked; no target database is contacted.
+The inventory reports counts, unmapped users, image integrity categories, excluded session count, and absent optional tables. Missing required source tables stop the run; absent `contact_messages` and `legacy_import_records` are treated as empty and explicitly reported. In the local SQLite snapshot used for this branch, there were no user-generated records; this does not describe or validate production data.
 
-## Apply Preconditions
+## Apply safeguards
 
-The apply path now refuses to run unless:
+Apply is blocked unless all of the following hold:
 
-1. A data owner has explicitly approved the migration (`MIGRATION_APPROVED=true`).
-2. `MIGRATION_BACKUP_PATH` points to a separate SQLite backup.
-3. The backup passes SQLite `integrity_check` and row counts match all required source tables.
-4. Supabase credentials are configured securely.
+1. The owner has explicitly approved the migration (`MIGRATION_APPROVED=true`).
+2. `MIGRATION_BACKUP_PATH` points to a separate, verified SQLite backup.
+3. Source and backup pass `integrity_check`, `foreign_key_check`, all required table counts, and per-table logical checksums.
+4. Supabase service-role credentials are configured only in the trusted backend environment.
+5. Auth identities and referenced media pass preflight checks.
 
-After the full destination schema and omitted data paths are implemented and tested, the command shape is:
+The CLI migrates the verified backup snapshot, not the live source. Example command shape for a future approved migration:
 
 ```sh
 MIGRATION_APPROVED=true \
@@ -49,17 +55,27 @@ MIGRATION_BACKUP_PATH=/secure/backups/blogging-platform.sqlite \
 npm run migrate:supabase
 ```
 
-These checks do **not** make the current transfer complete; do not run it against production. Create a consistent SQLite backup with SQLite's backup API/CLI rather than copying a live database file while WAL writes may be pending.
+**Do not run this against production without explicit approval and a tested backup/restore procedure.** No apply operation was performed during this work.
 
-## Required Completion Plan
+## Verification performed
 
-1. Reconcile every SQLite user with the correct confirmed Supabase Auth identity; do not rely on UUID shape alone.
-2. Define target schema and ownership/access rules for contacts, memberships, payments, webhook events, and audit records. Treat payment state as immutable historical data.
-3. Transfer local images to Supabase Storage, validate file signatures and object ownership, and update every avatar/article reference before cutover.
-4. Decide how account sessions are invalidated/re-established without copying access or refresh tokens.
-5. Test idempotent migration, row counts, foreign keys, content, timestamps, media, role permissions, and cross-user access on an isolated staging Supabase project.
-6. Require explicit production-owner approval and a verified pre-migration backup. Keep SQLite and a rollback path until post-cutover reconciliation is signed off.
+- Fixture tests cover each transferred record class, missing/invalid media, image upload checksum verification, verified identity requirements, replay idempotency, and backup mismatch despite matching row counts.
+- Dry-run regression tests cover absent optional tables and rejection of missing required tables.
+- Repository Supabase migrations were applied twice to an isolated PostgreSQL 15 test cluster using test-only Auth/Storage stubs.
+- SQL assertions verified RLS, client/service-role grants, constraints, and published-versus-draft visibility.
+- The actual local read-only dry run completed. It reported no user-generated records; it made no Supabase connection or writes.
 
-## Validation Performed
+Local PostgreSQL does not reproduce Supabase dashboard configuration, Auth identity state, Storage policy behavior, project migration history, or provider-specific operational settings. Supabase PR previews remain disabled by owner decision; isolated PostgreSQL CI is the substitute.
 
-Repository migrations, including the new article-write privilege migration, were applied twice to isolated PostgreSQL 15.19 with test-only Supabase-compatible `auth` and `storage` stubs. Key RLS/grant assertions passed. This does not verify production schema history, existing rows, Auth identities, or Storage objects.
+## Rollback and cutover limits
+
+- Preserve the source SQLite database, upload directory, and a separately verified backup.
+- This importer does not delete source records, and it has no automated destination rollback. If a copy partially fails, stop and reconcile its mapping ledger; deterministic replay is the supported recovery path.
+- Do not switch production traffic or remove SQLite until a separately reviewed cutover plan covers runtime reads/writes, sessions, dual-write/maintenance window, foreign-key reconciliation, media references, and a tested rollback.
+- The current application still depends on SQLite for sessions, memberships, payments, and audit data; completing this importer alone cannot retire SQLite.
+
+## Findings
+
+| Issue | Severity | Affected files | Root cause | Implemented solution | Verification | Remaining risk / status |
+|---|---|---|---|---|---|---|
+| #17 | High | `Backend/services/sqlite-supabase-migration.js`, `scripts/migrate-sqlite-to-supabase.js`, `supabase/migrations/20261105000100_sqlite_application_data.sql` | Prior content-only migration omitted locally persisted financial, membership, contact, audit, and media data. | Added destination schema, guarded idempotent importer, identity checks, media validation, reconciliation, and backup safeguards. | Fixture tests, twice-replayed isolated PostgreSQL migrations, and successful local dry run. | Runtime cutover and live Auth/Storage verification remain undone; keep open. |
