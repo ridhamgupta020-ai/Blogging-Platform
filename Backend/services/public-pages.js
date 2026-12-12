@@ -76,9 +76,9 @@ function createPublicPages({ siteUrl, assetBaseUrl }) {
   <meta name="twitter:title" content="${safeTitle}">
   <meta name="twitter:description" content="${safeDescription}">
   <meta name="twitter:image" content="${safeImage}">
-  <link rel="icon" href="${origin}/images/draftly-icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="${origin}/site.webmanifest">
-  <link rel="stylesheet" href="${origin}/css/styles.css">
+  <link rel="icon" href="/images/draftly-icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/css/styles.css">
   ${jsonLd ? `<script type="application/ld+json">${schema}</script>` : ""}`;
   }
 
@@ -103,8 +103,8 @@ function createPublicPages({ siteUrl, assetBaseUrl }) {
     })
       .replace(/<meta charset="[^"]*">\s*/i, "")
       .replace(/<meta name="viewport"[^>]*>\s*/i, "")
-      .replace(new RegExp(`<link rel="stylesheet" href="${origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/css/styles\\.css">\\s*`), "")
-      .replace(new RegExp(`<link rel="icon" href="${origin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/images/draftly-icon\\.svg" type="image/svg\\+xml">\\s*`), "");
+      .replace(/<link rel="stylesheet" href="\/css\/styles\.css">\s*/, "")
+      .replace(/<link rel="icon" href="\/images\/draftly-icon\.svg" type="image\/svg\+xml">\s*/, "");
     const cleanedSource = source
       .replace(/<title>[\s\S]*?<\/title>/i, "")
       .replace(/<meta name="description"[^>]*>\s*/gi, "")
@@ -179,7 +179,7 @@ function createPublicPages({ siteUrl, assetBaseUrl }) {
   <p><a href="/">Discover Draftly, a free blogging platform for creators</a></p>
 </main>
 <footer class="site-footer shared-footer"><div class="footer-top"><div class="footer-col brand-col"><a class="draftly-wordmark" href="/"><span>Draftly</span></a><p>Draft it. Publish it. Grow it.</p></div><div class="footer-col"><h2>Explore</h2><a href="/blogs">All blogs</a><a href="/signup.html">Create an account</a></div></div><div class="footer-bottom"><p>© 2026 Draftly</p></div></footer>
-<script src="${origin}/js/platform.js" defer></script></body></html>`;
+<script src="/js/api.js" defer></script><script src="/js/platform.js" defer></script></body></html>`;
   }
 
   function renderArticle(blog, related) {
@@ -210,7 +210,7 @@ function createPublicPages({ siteUrl, assetBaseUrl }) {
       ? `<img class="article-cover" src="${escapeHtml(image)}" alt="Cover image for ${escapeHtml(blog.title)}" width="1200" height="675" fetchpriority="high">`
       : "";
     return `<!doctype html>
-<html lang="en"><head>${head({ title: `${blog.title} | Draftly`, description, canonical, image, type: "article", jsonLd })}<link rel="stylesheet" href="${origin}/css/blog-details.css"></head>
+<html lang="en"><head>${head({ title: `${blog.title} | Draftly`, description, canonical, image, type: "article", jsonLd })}<link rel="stylesheet" href="/css/blog-details.css"></head>
 <body><a href="#mainContent" class="skip-link">Skip to main content</a>
 <header class="navbar"><a class="draftly-wordmark" href="/" aria-label="Draftly home"><span>Draftly</span></a><button class="hamburger" type="button" aria-controls="articleNav" aria-expanded="false" aria-label="Toggle navigation">☰</button><nav class="nav-links" id="articleNav" aria-label="Main navigation"><a href="/blogs">Explore Blogs</a><a href="/dashboard.html">Dashboard</a><a class="write-entry" href="/editor.html">Write</a></nav><ul class="auth-links" id="authArea"><li><a href="/login.html" class="login-btn">Login</a></li></ul></header>
 <main class="article-page" id="mainContent"><article class="blog-view" id="blog" data-blog-id="${escapeHtml(blog.id)}">
@@ -222,7 +222,7 @@ function createPublicPages({ siteUrl, assetBaseUrl }) {
   <nav class="article-internal-links" aria-label="Related reading"><a href="/blogs">Explore more blogs</a>${relatedLinks ? `<h2>More to explore</h2><ul>${relatedLinks}</ul>` : ""}</nav>
 </article></main>
 <footer class="site-footer shared-footer"><div class="footer-top"><div class="footer-col brand-col"><a class="draftly-wordmark" href="/"><span>Draftly</span></a><p>Draft it. Publish it. Grow it.</p></div><div class="footer-col"><h2>Explore</h2><a href="/blogs">Explore Blogs</a><a href="/signup.html">Create an account</a></div></div><div class="footer-bottom"><p>© 2026 Draftly</p></div></footer>
-<script src="${origin}/js/api.js"></script><script src="${origin}/js/platform.js"></script><script src="${origin}/js/blog-page.js"></script></body></html>`;
+<script src="/js/api.js"></script><script src="/js/platform.js"></script><script src="/js/blog-page.js"></script></body></html>`;
   }
 
   function renderSitemap(blogs) {

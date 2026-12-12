@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, "..");
 const source = path.join(root, "Frontend");
 // Build output must be anchored to this repository, not whichever directory
 // the deploy runner happens to use as its current working directory.
-const output = path.resolve(__dirname, "..", "dist");
+const defaultOutput = path.resolve(__dirname, "..", "dist");
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 const VERCEL_BACKEND_ORIGIN = "https://blogging-platform-zkur.onrender.com";
 const requiredOutput = [
@@ -62,7 +62,37 @@ function validateFrontendApi(value, env = process.env) {
   return parsed.origin;
 }
 
-function buildFrontend(env = process.env) {
+function resolvePublicOrigin(env = process.env) {
+  const configured = String(
+    env.PUBLIC_APP_URL ||
+      (env.VERCEL_PROJECT_PRODUCTION_URL && `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`) ||
+      (env.VERCEL_URL && `https://${env.VERCEL_URL}`) ||
+      "",
+  ).trim();
+  if (!configured) return "";
+
+  let parsed;
+  try {
+    parsed = new URL(configured);
+  } catch {
+    throw new Error("Invalid PUBLIC_APP_URL: provide an absolute site origin.");
+  }
+  const isLocal = ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname);
+  if (
+    (env.VERCEL && isLocal) ||
+    (parsed.protocol !== "https:" && !(isLocal && !env.VERCEL && parsed.protocol === "http:")) ||
+    parsed.username ||
+    parsed.password ||
+    parsed.pathname !== "/" ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    throw new Error("Invalid PUBLIC_APP_URL: provide an HTTPS production origin or a local development origin, without credentials, path, query, or fragment.");
+  }
+  return parsed.origin;
+}
+
+function buildFrontend(env = process.env, output = defaultOutput) {
   console.log(`[build] working directory: ${process.cwd()}`);
   console.log(`[build] repository root: ${root}`);
   console.log(`[build] absolute output directory: ${output}`);
@@ -80,6 +110,7 @@ function buildFrontend(env = process.env) {
     `[build] FRONTEND_API_URL: ${hasExplicitApiUrl ? "provided" : "not provided"}${env.VERCEL && !hasExplicitApiUrl ? " (using configured Render origin)" : ""}`,
   );
   const configuredApi = validateFrontendApi(env.FRONTEND_API_URL, env);
+  const publicOrigin = resolvePublicOrigin(env);
 
   // Clear only the output directory before copying; nothing removes dist after build.
   fs.rmSync(output, { recursive: true, force: true });
@@ -92,7 +123,7 @@ function buildFrontend(env = process.env) {
   }
   fs.writeFileSync(
     path.join(output, "runtime-config.json"),
-    JSON.stringify({ apiBaseUrl: configuredApi }) + "\n",
+    JSON.stringify({ apiBaseUrl: configuredApi, apiProxy: Boolean(env.VERCEL) }) + "\n",
   );
 
   for (const filename of fs
@@ -111,22 +142,33 @@ function buildFrontend(env = process.env) {
         /<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i,
       )?.[1] || "Write and publish stories with Draftly.";
     const canonicalPath = filename === "index.html" ? "/" : `/${filename}`;
+    const canonicalUrl = publicOrigin ? new URL(canonicalPath, publicOrigin).href : canonicalPath;
+    const socialImageUrl = publicOrigin ? `${publicOrigin}/images/1.jpg` : "/images/1.jpg";
     const escapeAttribute = (value) =>
       value
         .replace(/&/g, "&amp;")
         .replace(/"/g, "&quot;")
         .replace(/</g, "&lt;");
+    const dynamicHeadTags = [
+      [/<link\s+rel=["']canonical["'][^>]*>/i, `<link rel="canonical" href="${canonicalUrl}">`],
+      [/<meta\s+property=["']og:url["'][^>]*>/i, `<meta property="og:url" content="${canonicalUrl}">`],
+      [/<meta\s+property=["']og:image["'][^>]*>/i, `<meta property="og:image" content="${socialImageUrl}">`],
+      [/<meta\s+name=["']twitter:image["'][^>]*>/i, `<meta name="twitter:image" content="${socialImageUrl}">`]
+    ];
+    for (const [pattern, tag] of dynamicHeadTags) {
+      if (pattern.test(html)) html = html.replace(pattern, tag);
+    }
     const socialTags = [
-      `<link rel="canonical" href="${canonicalPath}">`,
+      `<link rel="canonical" href="${canonicalUrl}">`,
       `<meta property="og:title" content="${escapeAttribute(title)}">`,
       `<meta property="og:description" content="${escapeAttribute(description)}">`,
-      `<meta property="og:url" content="${canonicalPath}">`,
-      '<meta property="og:image" content="/images/draftly-icon.svg">',
+      `<meta property="og:url" content="${canonicalUrl}">`,
+      `<meta property="og:image" content="${socialImageUrl}">`,
       '<meta property="og:type" content="website">',
       '<meta name="twitter:card" content="summary_large_image">',
       `<meta name="twitter:title" content="${escapeAttribute(title)}">`,
       `<meta name="twitter:description" content="${escapeAttribute(description)}">`,
-      '<meta name="twitter:image" content="/images/draftly-icon.svg">',
+      `<meta name="twitter:image" content="${socialImageUrl}">`,
     ].filter((tag) => {
       if (tag.startsWith('<link rel="canonical"'))
         return !/<link rel=["']canonical["']/i.test(html);
@@ -185,4 +227,4 @@ if (require.main === module) {
   buildFrontend();
 }
 
-module.exports = { validateFrontendApi, buildFrontend };
+module.exports = { validateFrontendApi, resolvePublicOrigin, buildFrontend };

@@ -4,6 +4,11 @@
   const api = window.PlatformAPI;
   const list = document.getElementById("blogList");
   if (!list) return;
+  const pagination = document.createElement("nav");
+  pagination.className = "pagination";
+  pagination.setAttribute("aria-label", "Dashboard article pages");
+  list.after(pagination);
+  let dashboardPage = 1;
 
   function makeButton(label, action) {
     const button = document.createElement("button");
@@ -58,13 +63,13 @@
     const actions = document.createElement("div");
     actions.className = "dashboard-actions";
     const edit = document.createElement("a");
-    edit.href = `editor.html?id=${encodeURIComponent(blog.id)}`;
+    edit.href = `/editor.html?id=${encodeURIComponent(blog.id)}`;
     edit.className = "dashboard-action-btn edit";
     edit.innerHTML = '<i class="bi bi-pencil-square" aria-hidden="true"></i><span>Edit</span>';
     actions.append(edit);
     if (blog.status === "published") {
       const view = document.createElement("a");
-      view.href = blog.slug ? `/blog/${encodeURIComponent(blog.slug)}` : `blog.html?id=${encodeURIComponent(blog.id)}`;
+      view.href = blog.slug ? `/blog/${encodeURIComponent(blog.slug)}` : `/blog.html?id=${encodeURIComponent(blog.id)}`;
       view.className = "dashboard-action-btn view";
       view.innerHTML = '<i class="bi bi-box-arrow-up-right" aria-hidden="true"></i><span>View</span>';
       actions.append(view);
@@ -84,7 +89,7 @@
             status: blog.status === "published" ? "draft" : "published"
           }
         });
-        await loadDashboard();
+        await loadDashboard(dashboardPage);
       } catch (error) {
         api.notice(error.message, "error");
         publish.disabled = false;
@@ -95,7 +100,7 @@
       remove.disabled = true;
       try {
         await api.request(`blogs/${blog.id}`, { method: "DELETE" });
-        await loadDashboard();
+        await loadDashboard(dashboardPage);
       } catch (error) {
         api.notice(error.message, "error");
         remove.disabled = false;
@@ -106,13 +111,36 @@
     return card;
   }
 
-  async function loadDashboard() {
+  function renderPagination(page, pages) {
+    pagination.replaceChildren();
+    if (pages <= 1) return;
+    const previous = document.createElement("button");
+    previous.type = "button";
+    previous.textContent = "Previous";
+    previous.disabled = page <= 1;
+    previous.addEventListener("click", () => loadDashboard(page - 1));
+    const label = document.createElement("span");
+    label.textContent = `Page ${page} of ${pages}`;
+    const next = document.createElement("button");
+    next.type = "button";
+    next.textContent = "Next";
+    next.disabled = page >= pages;
+    next.addEventListener("click", () => loadDashboard(page + 1));
+    pagination.append(previous, label, next);
+  }
+
+  async function loadDashboard(page = dashboardPage) {
     list.setAttribute("aria-busy", "true");
     if (!list.childElementCount) {
       list.innerHTML = '<div class="dashboard-skeleton" aria-hidden="true"><span></span><span></span><span></span></div><div class="dashboard-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>';
     }
     try {
-      const result = await api.request("dashboard");
+      const result = await api.request(`dashboard?page=${page}&limit=10`);
+      dashboardPage = result.page || page;
+      if (result.total > 0 && result.pages > 0 && dashboardPage > result.pages) {
+        await loadDashboard(result.pages);
+        return;
+      }
       const displayName = result.user.name || "Creator";
       document.getElementById("totalBlogs").textContent = String(result.counts.total || 0);
       document.getElementById("publishedBlogs").textContent = String(result.counts.published || 0);
@@ -155,9 +183,10 @@
       } else {
         result.blogs.forEach((blog) => list.append(renderBlog(blog)));
       }
+      renderPagination(dashboardPage, result.pages || 0);
     } catch (error) {
       if (error.status === 401) {
-        location.href = "login.html?next=dashboard.html";
+        location.href = "/login.html?next=%2Fdashboard.html";
         return;
       }
       api.notice(error.message, "error");
@@ -166,5 +195,10 @@
     }
   }
 
+  try {
+    await api.importLegacyBrowserData();
+  } catch (error) {
+    api.notice(error.message, "error");
+  }
   loadDashboard();
 })();

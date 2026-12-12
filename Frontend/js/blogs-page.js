@@ -22,9 +22,21 @@
   pagination.setAttribute("aria-label", "Blog pages");
   list.after(pagination);
 
-  let page = 1;
+  const initialParams = new URLSearchParams(location.search);
+  const initialPage = Number(initialParams.get("page"));
+  const validSorts = new Set(["newest", "oldest", "title-asc", "title-desc"]);
+  const initialCategory = initialParams.get("category") || "all";
+  const initialTag = initialParams.get("tag") || "all";
+  let page = Number.isSafeInteger(initialPage) && initialPage > 0 ? initialPage : 1;
   let requestId = 0;
   let debounceTimer;
+
+  if (search) search.value = initialParams.get("q") || "";
+  if (sort && validSorts.has(initialParams.get("sort"))) sort.value = initialParams.get("sort");
+  if (category && initialCategory !== "all") category.add(makeOption(initialCategory, initialCategory));
+  if (tag && initialTag !== "all") tag.add(makeOption(initialTag, initialTag));
+  if (category) category.value = initialCategory;
+  if (tag) tag.value = initialTag;
 
   if (category) category.addEventListener("change", () => loadBlogs(1));
   if (tag) tag.addEventListener("change", () => loadBlogs(1));
@@ -185,9 +197,26 @@
     pagination.append(previous, label, next);
   }
 
+  function syncUrl() {
+    const url = new URL(location.href);
+    const values = {
+      q: search?.value.trim() || "",
+      category: category?.value && category.value !== "all" ? category.value : "",
+      tag: tag?.value && tag.value !== "all" ? tag.value : "",
+      sort: sort?.value && sort.value !== "newest" ? sort.value : "",
+      page: page > 1 ? String(page) : ""
+    };
+    for (const [key, value] of Object.entries(values)) {
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
+    history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+
   async function loadBlogs(nextPage = page) {
     const currentRequest = ++requestId;
     page = nextPage;
+    syncUrl();
     const params = new URLSearchParams({
       page: String(page),
       q: search?.value.trim() || "",
@@ -251,5 +280,5 @@
   }
 
   if (filterBar) filterBar.setAttribute("role", "search");
-  loadBlogs(1);
+  loadBlogs(page);
 })();

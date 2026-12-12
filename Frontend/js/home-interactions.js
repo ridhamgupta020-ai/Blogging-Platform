@@ -120,9 +120,12 @@
 
   bindTiltCards();
   const gallery = home.querySelector(".gallery-track");
+  let galleryObserver;
   if (gallery && "MutationObserver" in window) {
-    new MutationObserver(() => bindTiltCards(gallery)).observe(gallery, { childList: true, subtree: true });
+    galleryObserver = new MutationObserver(() => bindTiltCards(gallery));
+    galleryObserver.observe(gallery, { childList: true, subtree: true });
   }
+  window.addEventListener("pagehide", () => galleryObserver?.disconnect(), { once: true });
   reducedMotion.addEventListener?.("change", () => bindTiltCards());
 
   const mobileCta = document.querySelector(".mobile-write-cta");

@@ -4,7 +4,13 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/blogs.html", "destination": "/blogs", "permanent": true }
+  ],
   "rewrites": [
+    { "source": "/api/:path*", "destination": "https://blogging-platform-zkur.onrender.com/api/:path*" },
+    { "source": "/auth/:path*", "destination": "https://blogging-platform-zkur.onrender.com/auth/:path*" },
+    { "source": "/uploads/:path*", "destination": "https://blogging-platform-zkur.onrender.com/uploads/:path*" },
     { "source": "/", "destination": "https://blogging-platform-zkur.onrender.com/" },
     { "source": "/index.html", "destination": "https://blogging-platform-zkur.onrender.com/index.html" },
     { "source": "/blogs", "destination": "https://blogging-platform-zkur.onrender.com/blogs" },

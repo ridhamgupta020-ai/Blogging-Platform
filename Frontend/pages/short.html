@@ -15,9 +15,9 @@
    <nav class="navbar">
   <div class="logo"><a class="draftly-logo" href="/"><img src="/images/draftly-logo-dark.svg" alt="Draftly" height="36"></a></div>
 
-  <ul class="nav-links" id="navLinks"><li><a href="index.html">Home</a></li><li><a href="blogs.html">Blogs</a></li><li><a href="Features.html">Features</a></li><li><a href="about.html">About</a></li><li><a href="Contact.html">Contact</a></li><li class="write-entry"><a href="editor.html">Write</a></li></ul>
+  <ul class="nav-links" id="navLinks"><li><a href="index.html">Home</a></li><li><a href="blogs.html">Blogs</a></li><li><a href="Features.html">Features</a></li><li><a href="about.html">About</a></li><li><a href="Contact.html">Contact</a></li><li class="write-entry"><a href="editor.html">Write</a></li><li id="authArea"></li></ul>
 
-  <div class="hamburger" id="hamburger">☰</div>
+  <button class="hamburger" id="hamburger" type="button" aria-controls="navLinks" aria-expanded="false" aria-label="Toggle navigation">☰</button>
 </nav>
 
 <!-- TOP NEWSLETTER BAR -->
@@ -29,9 +29,11 @@
   </p>
 
   <form class="newsletter-form">
-    <input type="text" placeholder="First Name" />
-    <input type="email" placeholder="Email" />
-    <button>SUBSCRIBE</button>
+    <label class="sr-only" for="newsletterName">First name</label>
+    <input id="newsletterName" name="name" type="text" placeholder="First Name" autocomplete="given-name" />
+    <label class="sr-only" for="newsletterEmail">Email address</label>
+    <input id="newsletterEmail" name="email" type="email" placeholder="Email" autocomplete="email" required />
+    <button type="submit">SUBSCRIBE</button>
   </form>
 </section>
 

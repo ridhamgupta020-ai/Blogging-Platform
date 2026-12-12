@@ -68,7 +68,16 @@
   }
 
   function ensurePrimaryNavigation() {
-    document.querySelectorAll(".nav-links,.nav-group,.profile-nav,header nav").forEach((nav) => {
+    document.querySelectorAll("a[href]").forEach((anchor) => {
+      try {
+        const url = new URL(anchor.getAttribute("href"), location.href);
+        if (url.origin === location.origin && url.pathname.endsWith("/blogs.html")) {
+          anchor.href = `/blogs${url.search}${url.hash}`;
+        }
+      } catch {
+      }
+    });
+    document.querySelectorAll(".nav-links,.nav-group,.profile-nav,.pricing-nav-center,header nav:not(.pricing-nav)").forEach((nav) => {
       const anchors = [...nav.querySelectorAll("a")];
       const routeFor = (anchor) => {
         try { return new URL(anchor.getAttribute("href"), location.href).pathname; } catch { return ""; }

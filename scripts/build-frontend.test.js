@@ -2,9 +2,10 @@
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const { validateFrontendApi } = require("./build-frontend");
+const { buildFrontend, resolvePublicOrigin, validateFrontendApi } = require("./build-frontend");
 
 test("configured Vercel backend matches Render deployment configuration", () => {
   const vercel = JSON.parse(
@@ -73,4 +74,31 @@ test("localhost is allowed for local builds", () => {
 
 test("missing local environment value remains same-origin", () => {
   assert.equal(validateFrontendApi("", {}), "");
+});
+
+test("public site origin is derived from Vercel deployment metadata and validated", () => {
+  assert.equal(resolvePublicOrigin({ VERCEL_URL: "draftly-preview.vercel.app" }), "https://draftly-preview.vercel.app");
+  assert.equal(resolvePublicOrigin({ PUBLIC_APP_URL: "https://draftly.example/" }), "https://draftly.example");
+  assert.equal(resolvePublicOrigin({ PUBLIC_APP_URL: "http://localhost:3000" }), "http://localhost:3000");
+  assert.throws(() => resolvePublicOrigin({ VERCEL: "1", PUBLIC_APP_URL: "https://localhost" }), /Invalid PUBLIC_APP_URL/);
+  assert.throws(() => resolvePublicOrigin({ PUBLIC_APP_URL: "https://draftly.example/blogs" }), /HTTPS production origin/);
+});
+
+test("build writes absolute canonical and social image URLs when a site origin is available", () => {
+  const output = fs.mkdtempSync(path.join(os.tmpdir(), "draftly-build-"));
+  try {
+    buildFrontend({
+      FRONTEND_API_URL: "https://api.example.onrender.com",
+      PUBLIC_APP_URL: "https://draftly.example"
+    }, output);
+
+    const html = fs.readFileSync(path.join(output, "index.html"), "utf8");
+    assert.match(html, /<link rel="canonical" href="https:\/\/draftly\.example\/">/);
+    assert.match(html, /<meta property="og:url" content="https:\/\/draftly\.example\/">/);
+    assert.match(html, /<meta property="og:image" content="https:\/\/draftly\.example\/images\/1\.jpg">/);
+    assert.match(html, /<meta name="twitter:image" content="https:\/\/draftly\.example\/images\/1\.jpg">/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(output, "runtime-config.json"), "utf8")).apiBaseUrl, "https://api.example.onrender.com");
+  } finally {
+    fs.rmSync(output, { recursive: true, force: true });
+  }
 });

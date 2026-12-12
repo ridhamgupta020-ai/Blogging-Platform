@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -14,6 +15,7 @@ process.env.SESSION_SECRET = "test-session-secret-with-at-least-32-characters";
 process.env.SUPABASE_URL = "https://test-project.supabase.co";
 process.env.SUPABASE_PUBLISHABLE_KEY = "test-publishable-key";
 process.env.SUPABASE_SECRET_KEY = "test-secret-key";
+process.env.RAZORPAY_WEBHOOK_SECRET = "test-webhook-secret";
 delete process.env.RAZORPAY_KEY_ID;
 delete process.env.RAZORPAY_KEY_SECRET;
 
@@ -46,9 +48,9 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
   assert.match(robots, /Disallow: \/editor\.html/);
   assert.match(robots, /Sitemap: http:\/\/localhost:3000\/sitemap\.xml/);
 
-  const legacyExplore = await fetch(`${origin}/blogs.html`);
-  assert.equal(legacyExplore.status, 200);
-  assert.match(await legacyExplore.text(), /id="tagSelect"/);
+  const legacyExplore = await fetch(`${origin}/blogs.html?q=testing`, { redirect: "manual" });
+  assert.equal(legacyExplore.status, 301);
+  assert.equal(legacyExplore.headers.get("location"), "/blogs?q=testing");
 
   const usersByEmail = new Map();
   const usersByVerificationToken = new Map();
@@ -138,6 +140,7 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
   const registeredUser = (await request("auth/me", {}, ownerCookie)).payload.user;
   assert.equal(registeredUser.email, "riley@example.com");
   assert.equal("password" in registeredUser, false);
+
   const membershipPlans = await request("membership/plans");
   assert.equal(membershipPlans.response.status, 200);
   assert.deepEqual(membershipPlans.payload.plans.map((plan) => [plan.slug, plan.price_inr, plan.annual_days]), [
@@ -171,6 +174,55 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
   assert.equal(expiredMembership.response.status, 200);
   assert.equal(expiredMembership.payload.membership.status, "expired");
   assert.equal(expiredMembership.payload.plan.slug, "free");
+
+  const localUserId = db.prepare("SELECT id FROM users WHERE email = ?").get("riley@example.com").id;
+  const premiumPlan = db.prepare("SELECT id FROM membership_plans WHERE slug = 'premium'").get();
+  db.prepare("INSERT INTO payment_transactions (user_id, plan_id, order_id, amount, currency) VALUES (?, ?, ?, ?, ?)").run(
+    localUserId,
+    premiumPlan.id,
+    "order_webhook_test",
+    500,
+    "INR"
+  );
+  const webhookPayload = {
+    event: "payment.captured",
+    payload: {
+      payment: {
+        entity: {
+          id: "pay_webhook_test",
+          order_id: "order_webhook_test",
+          amount: 50000,
+          currency: "INR",
+          status: "captured"
+        }
+      }
+    }
+  };
+  const webhookBody = JSON.stringify(webhookPayload);
+  const webhookSignature = crypto.createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET).update(webhookBody).digest("hex");
+  const webhookRequest = () => fetch(`${origin}/api/membership/webhook`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-razorpay-signature": webhookSignature,
+      "x-razorpay-event-id": "evt_webhook_test"
+    },
+    body: webhookBody
+  });
+  const invalidWebhook = await fetch(`${origin}/api/membership/webhook`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-razorpay-signature": "invalid", "x-razorpay-event-id": "evt_invalid" },
+    body: webhookBody
+  });
+  assert.equal(invalidWebhook.status, 400);
+  const webhook = await webhookRequest();
+  assert.equal(webhook.status, 200);
+  assert.deepEqual(await webhook.json(), { received: true, duplicate: false });
+  const duplicateWebhook = await webhookRequest();
+  assert.equal(duplicateWebhook.status, 200);
+  assert.deepEqual(await duplicateWebhook.json(), { received: true, duplicate: true });
+  assert.equal(db.prepare("SELECT payment_status FROM payment_transactions WHERE order_id = ?").get("order_webhook_test").payment_status, "paid");
+  assert.equal(db.prepare("SELECT order_id FROM user_memberships WHERE user_id = ?").get(localUserId).order_id, "order_webhook_test");
   assert.deepEqual(expiredMembership.payload.availableFeatures.sort(), ["basic_editor", "personal_dashboard", "publish_blog"]);
   assert.equal((await request("dashboard")).response.status, 401);
   assert.equal((await request("auth/me")).payload.user, null);
@@ -297,17 +349,26 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
   const filtered = await request("blogs?q=sqlite&category=Engineering&tag=testing&sort=newest");
   assert.equal(filtered.payload.total, 1);
   assert.equal(filtered.payload.blogs[0].id, draftId);
+  assert.equal((await request("blogs?q=%25")).payload.total, 0);
+  const taggedExplore = await fetch(`${origin}/blogs?q=testing`);
+  assert.equal(taggedExplore.status, 200);
+  assert.match(await taggedExplore.text(), /Persistent draft/);
 
   const detail = await request(`blogs/${draftId}`);
   assert.equal(detail.payload.blog.author.name, "Riley Writer");
   assert.equal(detail.payload.blog.likeCount, 0);
+  assert.deepEqual((await request(`blogs/${draftId}/engagement`)).payload, {
+    likeCount: 0,
+    commentCount: 0,
+    liked: false
+  });
 
   const comment = await request(`blogs/${draftId}/comments`, {
     method: "POST",
     body: { body: "<img src=x onerror=alert(1)>A useful comment." }
   }, ownerCookie);
   assert.equal(comment.response.status, 201);
-  assert.equal(comment.payload.comment.body, "<img src=x onerror=alert(1)>A useful comment.");
+  assert.equal(comment.payload.comment.body, "A useful comment.");
 
   const editedComment = await request(`comments/${comment.payload.comment.id}`, {
     method: "PATCH",
@@ -329,6 +390,32 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
     method: "POST",
     body: { email: "reader@example.com" }
   })).response.status, 409);
+
+  const invalidContact = await request("contact", {
+    method: "POST",
+    body: { name: "Reader", email: "not-an-email", message: "Please help." }
+  });
+  assert.equal(invalidContact.response.status, 400);
+  const plainContact = await request("contact", {
+    method: "POST",
+    body: { name: "Reader", email: "plain@example.com", message: "Please help." }
+  });
+  assert.equal(plainContact.response.status, 201);
+  assert.equal(db.prepare("SELECT message FROM contact_messages WHERE email = ?").get("plain@example.com").message, "Please help.");
+
+  const scriptedContact = await request("contact", {
+    method: "POST",
+    body: { name: "Reader", email: "scripted@example.com", message: "<script>alert(1)</script>Please help." }
+  });
+  assert.equal(scriptedContact.response.status, 201);
+  assert.equal(db.prepare("SELECT message FROM contact_messages WHERE email = ?").get("scripted@example.com").message, "Please help.");
+
+  const htmlContact = await request("contact", {
+    method: "POST",
+    body: { name: "Reader", email: "html@example.com", message: "<b>Keep this text</b><img src=x onerror=\"alert(1)\">" }
+  });
+  assert.equal(htmlContact.response.status, 201);
+  assert.equal(db.prepare("SELECT message FROM contact_messages WHERE email = ?").get("html@example.com").message, "Keep this text");
 
   const migrated = await request("migrate/local", {
     method: "POST",

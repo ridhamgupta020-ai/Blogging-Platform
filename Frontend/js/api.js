@@ -1,10 +1,14 @@
 "use strict";
 
 (function () {
-  const apiBasePromise = fetch("/runtime-config.json", { cache: "no-store" })
+  const apiConfigPromise = fetch("/runtime-config.json", { cache: "no-store" })
     .then((response) => response.ok ? response.json() : {})
-    .then((config) => typeof config.apiBaseUrl === "string" ? config.apiBaseUrl.replace(/\/$/, "") : "")
-    .catch(() => "");
+    .then((config) => ({
+      apiBaseUrl: typeof config.apiBaseUrl === "string" ? config.apiBaseUrl.replace(/\/$/, "") : "",
+      apiProxy: config.apiProxy === true
+    }))
+    .catch(() => ({ apiBaseUrl: "", apiProxy: false }));
+  const apiBasePromise = apiConfigPromise.then(({ apiBaseUrl, apiProxy }) => apiProxy ? "" : apiBaseUrl);
   let csrfPromise;
 
   function csrfToken() {
@@ -102,15 +106,47 @@
     output.hidden = false;
   }
 
+  async function importLegacyBrowserData() {
+    let blogs;
+    let draft;
+    try {
+      blogs = JSON.parse(localStorage.getItem("blogs") || "[]");
+      draft = JSON.parse(localStorage.getItem("draftBlog") || "null");
+    } catch {
+      throw new Error("Your saved browser articles could not be read. They remain stored in this browser.");
+    }
+    if (!Array.isArray(blogs)) blogs = [];
+    if (!blogs.length && !draft) return null;
+    if (!confirm("Existing browser-only articles or drafts were found. Import them into this account now?")) return null;
+
+    const result = await request("migrate/local", { method: "POST", body: { blogs, draft } });
+    const skipped = new Set(Array.isArray(result.skippedSourceIds) ? result.skippedSourceIds : []);
+    const remainingBlogs = blogs.filter((blog, index) => skipped.has(String(blog?.id || `post-${index}`)));
+    if (remainingBlogs.length) localStorage.setItem("blogs", JSON.stringify(remainingBlogs));
+    else localStorage.removeItem("blogs");
+    if (!skipped.has("draftBlog")) {
+      localStorage.removeItem("draftBlog");
+      localStorage.removeItem("editId");
+    }
+    if (result.imported) {
+      notice(`${result.imported} article${result.imported === 1 ? "" : "s"} imported into your account.`, "success");
+    }
+    if (skipped.size) {
+      notice("Some browser articles could not be imported and remain saved here. Add content to published drafts and retry.", "error");
+    }
+    return result;
+  }
+
   function redirectToLogin() {
-    const next = `${location.pathname.split("/").pop() || "index.html"}${location.search}`;
-    location.href = `login.html?next=${encodeURIComponent(next)}`;
+    const next = `${location.pathname}${location.search}`;
+    location.href = `/login.html?next=${encodeURIComponent(next)}`;
   }
 
   window.PlatformAPI = {
     request,
     publicUrl,
     notice,
+    importLegacyBrowserData,
     redirectToLogin
   };
 })();

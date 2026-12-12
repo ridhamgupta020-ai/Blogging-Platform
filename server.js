@@ -85,6 +85,11 @@ class SQLiteSessionStore extends session.Store {
   }
 }
 
+const sessionCleanup = setInterval(() => {
+  db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(Date.now());
+}, 60 * 60 * 1000);
+sessionCleanup.unref();
+
 class ApiError extends Error {
   constructor(status, message) {
     super(message);
@@ -92,7 +97,8 @@ class ApiError extends Error {
   }
 }
 
-const contentStore = supabase.adminClient ? createSupabaseContent(supabase.adminClient, ApiError) : null;
+const contentStore = supabase.adminClient ? createSupabaseContent(supabase.adminClient, ApiError, imageExtension) : null;
+const useSupabaseContent = Boolean(contentStore) && process.env.NODE_ENV !== "test";
 const publicSiteUrl = process.env.PUBLIC_APP_URL || `http://localhost:${port}`;
 const publicPages = createPublicPages({
   siteUrl: publicSiteUrl,
@@ -270,6 +276,11 @@ function sanitizeContent(value) {
   return content;
 }
 
+function sanitizeComment(value) {
+  const raw = text(value, "Comment", 2000, { required: true });
+  return text(sanitizeHtml(raw, { allowedTags: [], allowedAttributes: {} }), "Comment", 2000, { required: true });
+}
+
 function blogRow(row, viewerId = null) {
   return {
     id: row.id,
@@ -312,6 +323,13 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Too many sign-in attempts. Try again in 15 minutes." }
 });
+const contactLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Too many contact messages. Please try again later." }
+});
 
 app.disable("x-powered-by");
 // Render terminates HTTPS at its proxy. Trust its forwarded protocol so secure
@@ -326,11 +344,12 @@ app.use(helmet({
       objectSrc: ["'none'"],
       frameAncestors: ["'none'"],
       formAction: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'"],
-      styleSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
-      fontSrc: ["'self'", "https://cdn.jsdelivr.net", "data:"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://checkout.razorpay.com"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
+      fontSrc: ["'self'", "https://cdn.jsdelivr.net", "https://fonts.gstatic.com", "data:"],
       imgSrc: ["'self'", "data:", "blob:", "https:"],
-      connectSrc: ["'self'", "https:"]
+      connectSrc: ["'self'", "https:"],
+      frameSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com"]
     }
   },
   referrerPolicy: { policy: "strict-origin-when-cross-origin" }
@@ -343,7 +362,14 @@ app.use((req, res, next) => {
   if (!baseUrl) return next();
   return res.redirect(301, `${baseUrl.replace(/\/+$/, "")}${req.originalUrl}`);
 });
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({
+  limit: "1mb",
+  verify(req, res, buffer) {
+    if (req.originalUrl.split("?")[0] === "/api/membership/webhook") {
+      req.rawBody = Buffer.from(buffer);
+    }
+  }
+}));
 app.use(express.urlencoded({ extended: false, limit: "1mb" }));
 app.use(allowBrowserRequests);
 app.use(session({
@@ -356,7 +382,7 @@ app.use(session({
   rolling: true,
   cookie: {
     httpOnly: true,
-    sameSite: isProduction ? "none" : "lax",
+    sameSite: isProduction && process.env.FRONTEND_API_PROXY !== "true" ? "none" : "lax",
     secure: isProduction,
     maxAge: 14 * 24 * 60 * 60 * 1000
   }
@@ -372,7 +398,7 @@ app.get("/api/csrf", (req, res) => {
   const token = csrfToken(req);
   res.cookie("draftly.csrf", token, {
     httpOnly: false,
-    sameSite: isProduction ? "none" : "lax",
+    sameSite: isProduction && process.env.FRONTEND_API_PROXY !== "true" ? "none" : "lax",
     secure: isProduction,
     maxAge: 14 * 24 * 60 * 60 * 1000,
     path: "/"
@@ -381,6 +407,7 @@ app.get("/api/csrf", (req, res) => {
 });
 
 app.use("/api", (req, res, next) => {
+  if (req.path === "/membership/webhook") return next();
   if (!["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) return next();
   const supplied = req.get("x-csrf-token");
   const cookieToken = (req.headers.cookie || "")
@@ -472,16 +499,16 @@ app.get("/index.html", (req, res) => res.redirect(301, `/${req.url.slice("/index
 
 async function getPublicListing({ query = "", category = "", tag = "", sort = "newest", page = 1 } = {}) {
   const limit = 12;
-  if (contentStore && process.env.NODE_ENV !== "test") {
+  if (useSupabaseContent) {
     const result = await contentStore.listBlogs({ page, limit, query, category, tag, sort });
     return { ...result, page, pages: result.pages || 0 };
   }
   const where = ["b.status = 'published'"];
   const values = [];
   if (query) {
-    const match = `%${query.toLowerCase().replace(/[%_]/g, " ")}%`;
-    where.push("(lower(b.title) LIKE ? OR lower(b.description) LIKE ? OR lower(b.content) LIKE ?)");
-    values.push(match, match, match);
+    const match = `%${query.toLowerCase().replace(/[!%_]/g, "!$&")}%`;
+    where.push("(lower(b.title) LIKE ? ESCAPE '!' OR lower(b.description) LIKE ? ESCAPE '!' OR lower(b.content) LIKE ? ESCAPE '!' OR lower(b.tags) LIKE ? ESCAPE '!')");
+    values.push(match, match, match, match);
   }
   if (category) {
     where.push("lower(b.category) = lower(?)");
@@ -541,13 +568,20 @@ app.get("/blogs", asyncRoute(async (req, res) => {
   res.type("html").send(publicPages.renderExplore({ ...listing, query, category, tag, sort }));
 }));
 
+app.get("/blogs.html", (req, res) => {
+  res.redirect(301, req.originalUrl.replace(/^\/blogs\.html/, "/blogs"));
+});
+
 function sendNotFound(res) {
   return res.status(404).sendFile(path.join(publicPagesDirectory, "404.html"));
 }
 
 app.get("/blog.html", asyncRoute(async (req, res, next) => {
   const rawId = typeof req.query.id === "string" ? req.query.id : "";
-  if (contentStore && process.env.NODE_ENV !== "test" && /^[0-9a-f-]{36}$/i.test(rawId)) {
+  if (useSupabaseContent) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawId)) {
+      return next(new ApiError(400, "Invalid article."));
+    }
     const blog = await contentStore.getBlog(rawId, { publicOnly: true });
     return res.redirect(301, `/blog/${encodeURIComponent(blog.slug)}`);
   }
@@ -562,7 +596,7 @@ app.get("/blog/:slug", asyncRoute(async (req, res, _next) => {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(req.params.slug)) return sendNotFound(res);
   let blog;
   let related;
-  if (contentStore && process.env.NODE_ENV !== "test") {
+  if (useSupabaseContent) {
     try {
       blog = await contentStore.getBlogBySlug(req.params.slug);
       related = await contentStore.getRelated(blog);
@@ -602,7 +636,7 @@ app.get("/blog/:slug", asyncRoute(async (req, res, _next) => {
 
 app.get("/sitemap.xml", asyncRoute(async (req, res) => {
   let blogs;
-  if (contentStore && process.env.NODE_ENV !== "test") {
+  if (useSupabaseContent) {
     blogs = await contentStore.listSitemapBlogs();
   } else {
     blogs = db.prepare("SELECT slug FROM blogs WHERE status = 'published' AND slug IS NOT NULL ORDER BY published_at DESC").all();
@@ -619,11 +653,12 @@ app.get("/404.html", (req, res) => {
 });
 
 app.use(express.static(publicPagesDirectory, { dotfiles: "ignore", index: "index.html" }));
+app.use("/api/contact", contactLimiter);
 
 registerApiRoutes(app, {
   db, supabase, bcrypt, ApiError, asyncRoute, publicUser, requireAuth, upload, saveImage,
-  importLegacyContent, text, passwordInput, normalizeEmail, normalizeTags,
-  normalizeImage, sanitizeContent, blogRow, blogSelect, authLimiter, contentStore
+  importLegacyContent, imageExtension, text, passwordInput, normalizeEmail, normalizeTags,
+  normalizeImage, sanitizeContent, sanitizeComment, blogRow, blogSelect, authLimiter, contentStore, useSupabaseContent
 });
 
 app.use("/api", (req, res, next) => next(new ApiError(404, "API endpoint not found.")));
