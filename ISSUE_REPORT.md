@@ -13,7 +13,8 @@ Three verified defects were fixed on this branch: direct Supabase writes could b
 Two verified items remain open and are tracked for follow-up:
 
 1. The SQLite-to-Supabase transfer covers only profiles, categories, articles, comments, likes, and newsletter subscriptions. Contact messages, payment/membership/audit records, and local media are not transferred. SQLite sessions should not be copied because they contain authentication tokens.
-2. Line coverage is below the requested 90%; latest local Node.js 24 result is 72.51%. CI has no coverage threshold.
+2. Line coverage is below the requested 90%; the latest Node.js 22 CI result is 79.00%. CI has no coverage threshold.
+The owner decision is to keep Supabase preview branches disabled and use isolated local PostgreSQL migration validation as the CI substitute. No project setting or paid service was changed; the decision is recorded in [#20](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20).
 
 No evidence established a live deployment defect. Live OAuth, email reset, Razorpay credentials, Vercel/Render environment values, and Supabase project settings were not tested.
 
@@ -60,16 +61,26 @@ No evidence established a live deployment defect. Live OAuth, email reset, Razor
 - **Impact:** Switching reads/writes or retiring SQLite before completing and reconciling these categories would leave records or media behind. Sessions contain Supabase access/refresh tokens and should be invalidated/re-authenticated rather than copied.
 - **Recommended solution:** Inventory and reconcile source/target row counts; design a privacy-safe migration for contact/payment/audit data; upload and verify referenced media; validate identity mappings against confirmed Supabase users; retain SQLite and a rollback window. No production migration was run.
 - **Verification:** The dry-run now works without Supabase credentials, reports the uncovered categories, and apply mode requires explicit `MIGRATION_APPROVED=true` plus a separate SQLite backup whose integrity and row counts match the source. Those controls do not make the current partial data migration complete.
-- **Tracking:** [#16 — Complete the SQLite-to-Supabase data cutover safely](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/16).
+- **Tracking:** [#17 — Complete the SQLite-to-Supabase data cutover safely](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/17).
 
 ### QA-001 — Medium — Coverage is below the requested 90% — Open
 
 - **Affected files:** `package.json`, `.github/workflows/ci.yml`, `Backend/tests/`, `scripts/`.
-- **Evidence:** Latest local Node.js 24 `npm run test:coverage` reports **72.51% lines, 52.70% branches, and 67.47% functions** across instrumented files. An earlier Node.js 22.24.0 run recorded **78.78% lines, 58.89% branches, and 74.34% functions**; the discrepancy needs resolution on the required Node.js 22 CI runner.
+- **Evidence:** The required Node.js 22 GitHub Actions run reports **79.00% lines, 58.87% branches, and 74.41% functions** across instrumented files. A separate local Node.js 24 run reports **72.51% lines, 52.70% branches, and 67.47% functions**. The project remains below the requested 90% on both runtimes.
 - **Root cause:** Production Supabase, migration-apply, OAuth recovery, and several error/edge paths are not exercised by the current automated suite.
 - **Recommended solution:** Add focused tests for uncovered production data paths and establish a meaningful coverage threshold without excluding production modules or weakening tests.
 - **Verification:** The current suite passes, but the 90% target is not met. No threshold was added to disguise this result.
-- **Tracking:** [#17 — Raise meaningful coverage to 90% and enforce it in CI](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/17).
+- **Tracking:** [#16 — Raise meaningful coverage to 90% and enforce it in CI](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/16).
+
+### OPS-001 — Low — Supabase PR preview branches are disabled — Decision accepted
+
+- **Affected area:** Supabase project integration settings and PR migration validation.
+- **Evidence:** The Supabase Preview check for PR #18 reports, “Creating a new preview branch per PR is disabled. You can re-enable it in Project Integrations Settings.” The check is skipped, not failed.
+- **Root cause:** Preview-branch creation is disabled for this Supabase project integration.
+- **Impact:** PRs do not get an ephemeral Supabase database preview. Migrations were instead applied twice to an isolated local PostgreSQL 15.19 instance, which does not validate the live project's dashboard settings or provider behavior.
+- **Decision:** Keep preview-branch creation disabled; use isolated local PostgreSQL migration validation as the intended CI substitute.
+- **Verification:** The owner chose to keep the integration disabled. No Supabase project setting or paid feature was changed.
+- **Tracking:** Decision recorded in [#20 — Review the disabled Supabase preview-branch integration](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20).
 
 ## Confirmed Architecture and Deployment Notes
 
@@ -81,9 +92,9 @@ No evidence established a live deployment defect. Live OAuth, email reset, Razor
 
 ## Severity Summary
 
-| Severity | Resolved in branch | Open |
+| Severity | Resolved / accepted | Open |
 |---|---:|---:|
 | Critical | 0 | 0 |
 | High | 1 | 1 |
 | Medium | 3 | 1 |
-| Low | 0 | 0 |
+| Low | 1 | 0 |

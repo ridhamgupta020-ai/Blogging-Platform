@@ -11,15 +11,14 @@ The project and GitHub Actions require Node.js 22.x. Node.js 22 was not installe
 | `npm run lint` | Pass |
 | `npm test` | Pass; 20 tests, 0 failures |
 | `npm run test:coverage` | Pass; 20 tests, 0 failures |
-| Line coverage | 72.51% |
-| Branch coverage | 52.70% |
-| Function coverage | 67.47% |
+| Node.js 24 local coverage (lines / branches / functions) | 72.51% / 52.70% / 67.47% |
+| Node.js 22 GitHub Actions coverage (lines / branches / functions) | 79.00% / 58.87% / 74.41% |
 | `npm run build` | Pass |
 | `npm audit --omit=dev` | 0 known production dependency vulnerabilities |
 | Supabase migrations | Pass twice on isolated PostgreSQL 15.19 with local auth/storage stubs |
 | Responsive browser spot check | Pass at 390px for home, about, editor, pricing; no horizontal overflow |
 
-Coverage remains below the requested 90%. The measured result includes the full instrumented codebase; no production modules were excluded to inflate the percentage. An earlier Node.js 22.24.0 run recorded 78.78% lines, 58.89% branches, and 74.34% functions; this difference should be reconciled by the Node.js 22 PR workflow before using coverage as a release gate. Tracking: [#17](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/17).
+Coverage remains below the requested 90%. Both runs include the full instrumented codebase; no production modules were excluded to inflate the percentage. The required Node.js 22 CI result is the release-relevant baseline. Tracking: [#16](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/16).
 
 ## Regression Coverage
 
@@ -47,4 +46,4 @@ No production connection or existing user data was used. This does not verify a 
 
 The browser check used the static frontend server, so API requests on the pricing page returned expected 404s; it validates layout/labels only, not payment or backend flows. No Lighthouse score, screen-reader test, live OAuth/email recovery, Razorpay account, production deployment, or live Storage transaction was performed.
 
-The Node.js 22 GitHub Actions result is pending the readiness pull request.
+The Supabase Preview check for PR #18 was skipped because preview-branch creation is disabled in the project integration. The owner chose to keep it disabled and use isolated local PostgreSQL as the CI substitute; no setting or paid feature was changed. The decision is recorded in [#20](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20). The final Node.js 22 GitHub Actions run (49004733209) passed lint, all 20 tests, coverage, and build. PR #18 was merged at 17:35 UTC; this report does not imply the Supabase preview ran.

@@ -18,15 +18,16 @@
 - Final local checks used Node.js 24.13.0 because Node.js 22 was unavailable. `npm ci` passed with an `EBADENGINE` warning; the project and CI require Node.js 22.x.
 - `npm run lint` — passed.
 - `npm test` — passed, 20 tests.
-- `npm run test:coverage` — passed, 20 tests; 72.51% lines, 52.70% branches, 67.47% functions. The requested 90% is not met. An earlier Node 22 run measured 78.78%, 58.89%, and 74.34%; reconcile this discrepancy on the Node 22 CI runner.
+- `npm run test:coverage` — passed, 20 tests; Node.js 24 local coverage is 72.51% lines, 52.70% branches, 67.47% functions. The prior Node.js 22 CI run passed with 79.00% lines, 58.87% branches, and 74.41% functions. The requested 90% is not met.
 - `npm run build` — passed.
 - `npm audit --omit=dev` — zero known production dependency vulnerabilities.
 - Supabase migrations were applied twice to an isolated PostgreSQL 15.19 database with Supabase-compatible auth/storage stubs. Verified blog RLS, denied direct article writes for client roles, retained service-role writes/public reads, and contact-message grants.
 - A static browser spot check at 390px found no horizontal overflow on home, about, editor, and pricing pages; checked inputs had labels. This does not replace a production Lighthouse or assistive-technology audit.
+- Final GitHub Actions run 49004733209 on Node.js 22 passed lint, all 20 tests, coverage, and build. PR #18 merged at 17:35 UTC; no production migration was run.
 
 ## Not Performed
 
 - No production migrations, live database writes, paid Razorpay transactions, Google OAuth, email reset, Vercel/Render deployment, or live Supabase Storage calls.
 - Supabase migration remains incomplete for contact messages, payment/membership/audit records, local media, and identity reconciliation. SQLite must not be retired until separately implemented and verified.
 - The new SQL security migration is not live until approved and deployed.
-- Verified remaining migration and coverage work is tracked in GitHub issues [#16](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/16) and [#17](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/17).
+- Remaining open migration and coverage work is tracked in [#17](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/17) and [#16](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/16). Owner decision to keep Supabase previews disabled, using isolated PostgreSQL as the CI substitute, is recorded in [#20](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/20).
