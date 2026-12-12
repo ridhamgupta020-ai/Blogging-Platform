@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const { sanitizeArticleHtml } = require("./content-sanitizer");
 
 const BLOG_SELECT = [
   "id", "slug", "title", "content", "excerpt", "featured_image", "category_id", "tags",
@@ -86,6 +87,7 @@ function createSupabaseContent(client, ApiError, imageExtension) {
   }
 
   function mapBlog(row, counts = {}, { includeContent = true, includeStatus = true } = {}) {
+    const content = sanitizeArticleHtml(row.content);
     const mapped = {
       id: row.id,
       slug: row.slug,
@@ -96,7 +98,7 @@ function createSupabaseContent(client, ApiError, imageExtension) {
       cover_url: row.featured_image || null,
       category: row.category?.name || "",
       tags: Array.isArray(row.tags) ? row.tags : [],
-      readTime: readTime(row.content),
+      readTime: readTime(content),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       publishedAt: row.published_at,
@@ -109,12 +111,13 @@ function createSupabaseContent(client, ApiError, imageExtension) {
       commentCount: counts.comments || 0,
       liked: Boolean(counts.liked)
     };
-    if (includeContent) mapped.content = row.content;
+    if (includeContent) mapped.content = content;
     if (includeStatus) mapped.status = row.status;
     return mapped;
   }
 
   function publicBlog(row, counts = {}) {
+    const content = sanitizeArticleHtml(row.content);
     return {
       id: row.id,
       slug: row.slug,
@@ -123,7 +126,7 @@ function createSupabaseContent(client, ApiError, imageExtension) {
       cover_url: row.featured_image || null,
       tags: Array.isArray(row.tags) ? row.tags : [],
       category: row.category?.name || "",
-      read_time: readTime(row.content),
+      read_time: readTime(content),
       published_at: row.published_at,
       author: row.author ? { id: row.author.id, name: row.author.full_name || "Writer", avatar: row.author.avatar_url || null } : { name: "Writer", avatar: null },
       like_count: counts.likes || 0,

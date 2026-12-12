@@ -34,6 +34,9 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
   const origin = `http://127.0.0.1:${server.address().port}`;
   const homeResponse = await fetch(`${origin}/`);
   assert.equal(homeResponse.status, 200);
+  const contentSecurityPolicy = homeResponse.headers.get("content-security-policy");
+  assert.ok(contentSecurityPolicy);
+  assert.doesNotMatch(contentSecurityPolicy, /script-src[^;]*'unsafe-inline'/i);
   const homeHtml = await homeResponse.text();
   assert.match(homeHtml, /<link rel="canonical" href="http:\/\/localhost:3000\/">/);
   assert.match(homeHtml, /"@type":"WebSite"/);
@@ -177,6 +180,54 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
 
   const localUserId = db.prepare("SELECT id FROM users WHERE email = ?").get("riley@example.com").id;
   const premiumPlan = db.prepare("SELECT id FROM membership_plans WHERE slug = 'premium'").get();
+  const originalFetch = global.fetch;
+  const originalKeyId = process.env.RAZORPAY_KEY_ID;
+  const originalKeySecret = process.env.RAZORPAY_KEY_SECRET;
+  process.env.RAZORPAY_KEY_ID = "test-key-id";
+  process.env.RAZORPAY_KEY_SECRET = "test-key-secret";
+  global.fetch = async (input, options) => {
+    if (String(input) !== "https://api.razorpay.com/v1/orders") return originalFetch(input, options);
+    const requestBody = JSON.parse(options.body);
+    return {
+      ok: true,
+      async json() {
+        return {
+          id: "order_repriced_test",
+          amount: requestBody.amount,
+          currency: requestBody.currency,
+          receipt: requestBody.receipt
+        };
+      }
+    };
+  };
+  try {
+    const checkout = await request("membership/checkout", {
+      method: "POST",
+      body: { plan: "premium" }
+    }, ownerCookie);
+    assert.equal(checkout.response.status, 200, JSON.stringify(checkout.payload));
+    assert.equal(checkout.payload.amount, 500);
+
+    db.prepare("UPDATE membership_plans SET price_inr = 600 WHERE id = ?").run(premiumPlan.id);
+    const paymentId = "pay_repriced_test";
+    const signature = crypto.createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+      .update(`order_repriced_test|${paymentId}`).digest("hex");
+    const verified = await request("membership/verify", {
+      method: "POST",
+      body: { plan: "premium", orderId: "order_repriced_test", paymentId, signature }
+    }, ownerCookie);
+    assert.equal(verified.response.status, 200);
+    assert.equal(verified.payload.status, "paid");
+    assert.equal(db.prepare("SELECT amount_paid FROM user_memberships WHERE user_id = ?").get(localUserId).amount_paid, 500);
+  } finally {
+    global.fetch = originalFetch;
+    if (originalKeyId === undefined) delete process.env.RAZORPAY_KEY_ID;
+    else process.env.RAZORPAY_KEY_ID = originalKeyId;
+    if (originalKeySecret === undefined) delete process.env.RAZORPAY_KEY_SECRET;
+    else process.env.RAZORPAY_KEY_SECRET = originalKeySecret;
+    db.prepare("UPDATE membership_plans SET price_inr = 500 WHERE id = ?").run(premiumPlan.id);
+  }
+
   db.prepare("INSERT INTO payment_transactions (user_id, plan_id, order_id, amount, currency) VALUES (?, ?, ?, ?, ?)").run(
     localUserId,
     premiumPlan.id,
@@ -336,6 +387,17 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
   assert.match(articleHtml, /"@type":"BlogPosting"/);
   assert.match(articleHtml, /<h1 class="article-title">Persistent draft<\/h1>/);
   assert.match(articleHtml, /Hello readers\./);
+  db.prepare("UPDATE blogs SET content = ? WHERE id = ?").run(
+    '<p>Legacy article text.</p><script>window.__draftlyXss = true</script><img src="x" onerror="alert(1)">',
+    draftId
+  );
+  const legacyXssArticle = await fetch(`${origin}/blog/persistent-draft`);
+  const legacyXssHtml = await legacyXssArticle.text();
+  assert.match(legacyXssHtml, /Legacy article text\./);
+  assert.doesNotMatch(legacyXssHtml, /__draftlyXss|onerror=/i);
+  const legacyXssApi = await request(`blogs/${draftId}`);
+  assert.match(legacyXssApi.payload.blog.content, /Legacy article text\./);
+  assert.doesNotMatch(legacyXssApi.payload.blog.content, /__draftlyXss|onerror=/i);
   const legacyArticle = await fetch(`${origin}/blog.html?id=${draftId}`, { redirect: "manual" });
   assert.equal(legacyArticle.status, 301);
   assert.equal(legacyArticle.headers.get("location"), "/blog/persistent-draft");

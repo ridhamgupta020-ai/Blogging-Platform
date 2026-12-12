@@ -15,6 +15,45 @@ if (!fs.existsSync(databasePath)) {
   process.exit(apply ? 1 : 0);
 }
 const db = new Database(databasePath, { readonly: true });
+const preservedTables = [
+  "users", "blogs", "comments", "likes", "newsletter_subscribers", "contact_messages",
+  "membership_plans", "membership_features", "plan_features", "user_memberships",
+  "payment_transactions", "payment_webhook_events", "membership_audit_logs", "sessions",
+  "legacy_imports", "legacy_import_records"
+];
+
+function rowCounts(database) {
+  return Object.fromEntries(preservedTables.map((table) => [
+    table,
+    database.prepare(`SELECT COUNT(*) AS count FROM "${table}"`).get().count
+  ]));
+}
+
+function verifyBackup() {
+  if (process.env.MIGRATION_APPROVED !== "true") {
+    throw new Error("Apply stopped: set MIGRATION_APPROVED=true only after explicit migration approval.");
+  }
+  const backupPath = process.env.MIGRATION_BACKUP_PATH;
+  if (!backupPath) throw new Error("Apply stopped: set MIGRATION_BACKUP_PATH to a verified SQLite backup.");
+  const resolvedBackupPath = path.resolve(backupPath);
+  if (resolvedBackupPath === databasePath || !fs.existsSync(resolvedBackupPath)) {
+    throw new Error("Apply stopped: the verified backup must exist and be separate from the source database.");
+  }
+
+  const backup = new Database(resolvedBackupPath, { readonly: true, fileMustExist: true });
+  try {
+    if (backup.pragma("integrity_check", { simple: true }) !== "ok") {
+      throw new Error("Apply stopped: the SQLite backup failed integrity_check.");
+    }
+    const sourceCounts = rowCounts(db);
+    const backupCounts = rowCounts(backup);
+    if (JSON.stringify(sourceCounts) !== JSON.stringify(backupCounts)) {
+      throw new Error("Apply stopped: source and backup row counts differ.");
+    }
+  } finally {
+    backup.close();
+  }
+}
 
 function stableUuid(namespace, value) {
   const digest = crypto.createHash("sha256").update(`${namespace}:${value}`).digest("hex").slice(0, 32).split("");
@@ -25,8 +64,6 @@ function stableUuid(namespace, value) {
 }
 
 async function run() {
-  if (!supabase.configured) throw new Error("Set SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SECRET_KEY before migration.");
-
   const users = db.prepare("SELECT id, email, display_name, avatar_path, created_at, supabase_user_id FROM users").all();
   const blogs = db.prepare("SELECT * FROM blogs").all();
   const comments = db.prepare("SELECT * FROM comments").all();
@@ -44,11 +81,23 @@ async function run() {
   };
 
   if (!apply) {
-    console.log(JSON.stringify({ mode: "dry-run", databasePath, counts }, null, 2));
+    console.log(JSON.stringify({
+      mode: "dry-run",
+      databasePath,
+      counts,
+      migrationGaps: [
+        "Local uploads and Supabase Storage objects",
+        "Contact messages",
+        "Membership plans, memberships, payment transactions and webhook/audit records",
+        "Sessions and browser-local drafts"
+      ]
+    }, null, 2));
     db.close();
     return;
   }
 
+  verifyBackup();
+  if (!supabase.configured) throw new Error("Set SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SECRET_KEY before migration.");
   if (unmappedUsers.length) {
     throw new Error(`Migration stopped: ${unmappedUsers.length} user(s) have no verified Supabase UUID. Map these users before applying.`);
   }

@@ -15,6 +15,7 @@ const sanitizeHtml = require("sanitize-html");
 const db = require("./Backend/config/database");
 const supabase = require("./Backend/config/supabase");
 const registerApiRoutes = require("./Backend/routes/api");
+const { sanitizeArticleHtml } = require("./Backend/services/content-sanitizer");
 const { createSupabaseContent } = require("./Backend/services/supabase-content");
 const { createPublicPages } = require("./Backend/services/public-pages");
 
@@ -251,27 +252,7 @@ function normalizeImage(value) {
 function sanitizeContent(value) {
   const raw = text(value, "Content", 200000);
   if (!raw) return "";
-  const content = sanitizeHtml(raw, {
-    allowedTags: [
-      "h1", "h2", "h3", "h4", "p", "br", "strong", "b", "em", "i", "u", "s",
-      "blockquote", "ul", "ol", "li", "a", "img", "figure", "figcaption",
-      "pre", "code", "hr", "div", "span"
-    ],
-    allowedAttributes: {
-      a: ["href", "name", "target", "rel"],
-      img: ["src", "alt", "title", "width", "height"],
-      "*": ["class"]
-    },
-    allowedSchemes: ["http", "https", "mailto"],
-    allowedSchemesByTag: { img: ["http", "https"] },
-    transformTags: {
-      a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer", target: "_blank" }),
-      img: (tagName, attributes) => ({
-        tagName,
-        attribs: { ...attributes, alt: String(attributes.alt || "").trim() || "Article image" }
-      })
-    }
-  }).trim();
+  const content = sanitizeArticleHtml(raw);
   if (!content) throw new ApiError(400, "Content must include readable text or supported formatting.");
   return content;
 }
@@ -287,7 +268,7 @@ function blogRow(row, viewerId = null) {
     slug: row.slug,
     title: row.title,
     description: row.description,
-    content: row.content,
+    content: sanitizeArticleHtml(row.content),
     coverImage: row.cover_image,
     category: row.category,
     tags: JSON.parse(row.tags || "[]"),
@@ -344,7 +325,7 @@ app.use(helmet({
       objectSrc: ["'none'"],
       frameAncestors: ["'none'"],
       formAction: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "https://checkout.razorpay.com"],
+      scriptSrc: ["'self'", "https://checkout.razorpay.com"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
       fontSrc: ["'self'", "https://cdn.jsdelivr.net", "https://fonts.gstatic.com", "data:"],
       imgSrc: ["'self'", "data:", "blob:", "https:"],
