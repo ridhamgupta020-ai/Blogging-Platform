@@ -42,11 +42,11 @@ In your pull request, please include:
 - A short note on how you checked accessibility (for example, "tabbed through the new comment form; tested with VoiceOver on Safari").
 - Any known gaps you couldn't fix, so they can be tracked.
 
-[If you add automated checks such as axe-core, Lighthouse, or eslint-plugin-jsx-a11y to CI, name them here. Automated tools catch only some issues, so manual keyboard and screen reader checks are still expected.]
+The project does not currently run automated accessibility checks in CI. Automated tools catch only some issues, so manual keyboard and screen-reader checks are still expected.
 
 ## Reporting accessibility issues
 
-To report a barrier or ask for help, [open an issue](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/new) and add the `accessibility` label, or email [your-email@example.com] if you'd rather not use GitHub.
+To report a barrier or ask for help, [open an issue](https://github.com/ridhamgupta020-ai/Blogging-Platform/issues/new). You do not need to add a label.
 
 It helps if you can tell us:
 
@@ -71,22 +71,22 @@ Maintainers assign severity during triage. You don't need to pick one.
 
 ### How we respond
 
-This is a small project maintained by [one person / a small team], so these are targets rather than guarantees:
+This project does not currently publish response-time guarantees:
 
-- **Acknowledgement:** within [5] working days.
-- **Updates:** we'll post progress on the issue, and suggest a workaround if one exists.
+- **Acknowledgement:** maintainers review reports as time allows.
+- **Updates:** progress and workarounds will be posted on the issue when available.
 - **Fixes:** critical and high-severity issues are prioritized ahead of new features.
-- **Verification:** before closing an issue, we'll ask you to confirm the fix works for you, if you're willing.
+- **Verification:** maintainers may ask you to confirm a fix, if you're willing.
 
 ## Ownership and maintenance
 
-Accessibility is owned by [Ridham Gupta (@ridhamgupta020-ai)], who is responsible for:
+Accessibility is maintained by the Draftly maintainers, who are responsible for:
 
 - Triaging accessibility issues and assigning severity
 - Reviewing user-facing pull requests for accessibility
 - Keeping this page accurate
 
-This page is reviewed [every 6 months] and whenever a major feature ships. If ownership changes, the new owner will be named here and in the README.
+This page is reviewed when accessibility practices or product behavior materially change. There is no fixed review schedule.
 
 ## Supported environments
 
@@ -100,9 +100,9 @@ Assistive technology combinations we have tested:
 
 | Assistive technology | Browser / OS | Status |
 |----------------------|--------------|--------|
-| [VoiceOver] | [Safari / macOS] | [Not yet tested / Partially tested / Tested] |
-| [NVDA] | [Firefox or Chrome / Windows] | [Not yet tested] |
-| [TalkBack] | [Chrome / Android] | [Not yet tested] |
+| VoiceOver | Safari / macOS | Not evaluated |
+| NVDA | Firefox or Chrome / Windows | Not evaluated |
+| TalkBack | Chrome / Android | Not evaluated |
 
 Combinations not listed here haven't been evaluated. They may work, but we can't promise it.
 
@@ -110,10 +110,11 @@ Combinations not listed here haven't been evaluated. They may work, but we can't
 
 We haven't yet done a full review, so there may be barriers we don't know about. Known issues so far:
 
-- [Example: Images in older posts may be missing alt text. Authors can add it by editing the post. Tracked in #__]
-- [Example: The rich text editor's toolbar has not been tested with screen readers.]
+- The rich-text editor toolbar and contenteditable area have not been evaluated with a screen reader.
+- Existing user-authored images may have missing or generic alternative text.
+- No formal WCAG 2.2 AA audit has been completed.
 
-So far we have checked: [e.g. keyboard navigation of the login and sign-up pages]. If you find a barrier not listed here, please [report it](#reporting-accessibility-issues).
+The latest local spot check found no horizontal overflow at 390px on the home, about, editor, and pricing pages, and checked form controls had labels. This was not a keyboard, contrast, screen-reader, or formal WCAG evaluation. If you find a barrier not listed here, please [report it](#reporting-accessibility-issues).
 
 ## Feedback and improvements
 

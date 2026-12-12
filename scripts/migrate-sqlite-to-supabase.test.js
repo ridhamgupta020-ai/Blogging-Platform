@@ -64,3 +64,35 @@ test("Supabase migration apply refuses to run without explicit approval", () => 
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("Supabase migration apply rejects a backup path that resolves to the source file", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "draftly-migration-test-"));
+  const databasePath = path.join(directory, "source.sqlite");
+  const backupPath = path.join(directory, "source-backup.sqlite");
+  const environment = {
+    ...process.env,
+    DATABASE_PATH: databasePath,
+    MIGRATION_APPROVED: "true",
+    MIGRATION_BACKUP_PATH: backupPath
+  };
+
+  try {
+    const initialize = spawnSync(process.execPath, ["-e", "require('./Backend/config/database').close()"], {
+      cwd: path.join(__dirname, ".."),
+      env: environment,
+      encoding: "utf8"
+    });
+    assert.equal(initialize.status, 0, initialize.stderr);
+    fs.symlinkSync(databasePath, backupPath);
+
+    const result = spawnSync(process.execPath, ["scripts/migrate-sqlite-to-supabase.js", "--apply"], {
+      cwd: path.join(__dirname, ".."),
+      env: environment,
+      encoding: "utf8"
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /separate from the source database/i);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

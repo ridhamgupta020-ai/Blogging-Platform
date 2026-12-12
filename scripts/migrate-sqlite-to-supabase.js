@@ -36,7 +36,10 @@ function verifyBackup() {
   const backupPath = process.env.MIGRATION_BACKUP_PATH;
   if (!backupPath) throw new Error("Apply stopped: set MIGRATION_BACKUP_PATH to a verified SQLite backup.");
   const resolvedBackupPath = path.resolve(backupPath);
-  if (resolvedBackupPath === databasePath || !fs.existsSync(resolvedBackupPath)) {
+  if (!fs.existsSync(resolvedBackupPath)) {
+    throw new Error("Apply stopped: the verified backup must exist and be separate from the source database.");
+  }
+  if (fs.realpathSync(resolvedBackupPath) === fs.realpathSync(databasePath)) {
     throw new Error("Apply stopped: the verified backup must exist and be separate from the source database.");
   }
 
