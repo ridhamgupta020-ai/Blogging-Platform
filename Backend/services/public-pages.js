@@ -1,5 +1,7 @@
 "use strict";
 
+const { sanitizeArticleHtml } = require("./content-sanitizer");
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
@@ -186,7 +188,7 @@ function createPublicPages({ siteUrl, assetBaseUrl }) {
     const canonical = `${origin}/blog/${encodeURIComponent(blog.slug)}`;
     const description = blog.description || blog.excerpt || plainText(blog.content);
     const image = imageUrl(blog.coverImage || blog.cover_url);
-    const articleContent = String(blog.content || "").replace(
+    const articleContent = sanitizeArticleHtml(blog.content).replace(
       /(\bsrc\s*=\s*["'])\/uploads\//gi,
       `$1${assetOrigin}/uploads/`
     );

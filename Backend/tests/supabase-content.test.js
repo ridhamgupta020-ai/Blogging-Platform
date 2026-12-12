@@ -115,3 +115,55 @@ test("Supabase public aggregate RPCs return bounded platform data", async () => 
     liked: true
   });
 });
+
+test("Supabase article mapping sanitizes content returned from direct database writes", () => {
+  const store = createSupabaseContent(createClient(), ApiError, () => ".png");
+  const mapped = store.mapBlog({
+    id: blogId,
+    title: "Unsafe legacy content",
+    content: '<p>Keep this.</p><script>alert(1)</script><img src="x" onerror="alert(1)">',
+    excerpt: "",
+    tags: [],
+    status: "published",
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z"
+  });
+
+  assert.match(mapped.content, /<p>Keep this\.<\/p>/);
+  assert.doesNotMatch(mapped.content, /<script|alert\(1\)|onerror=/i);
+});
+
+test("Supabase image uploads use the user's storage folder and reject invalid files", async () => {
+  const calls = [];
+  const image = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const client = {
+    storage: {
+      from(bucket) {
+        return {
+          async upload(objectPath, body, options) {
+            calls.push({ bucket, objectPath, body, options });
+            return { error: null };
+          },
+          getPublicUrl(objectPath) {
+            calls.push({ bucket, objectPath, method: "getPublicUrl" });
+            return { data: { publicUrl: `https://storage.example/${bucket}/${objectPath}` } };
+          }
+        };
+      }
+    }
+  };
+  const store = createSupabaseContent(client, ApiError, (buffer) =>
+    buffer.subarray(0, 8).equals(image) ? ".png" : null
+  );
+
+  const url = await store.uploadImage("writer-id", { buffer: image });
+  assert.match(url, /^https:\/\/storage\.example\/blog-images\/writer-id\/[0-9a-f-]+\.png$/);
+  assert.equal(calls[0].bucket, "blog-images");
+  assert.equal(calls[0].body, image);
+  assert.equal(calls[0].options.contentType, "image/png");
+  assert.equal(calls[0].options.upsert, false);
+  await assert.rejects(
+    store.uploadImage("writer-id", { buffer: Buffer.from("not an image") }),
+    { status: 415 }
+  );
+});

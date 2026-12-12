@@ -236,9 +236,9 @@ async function createRazorpayOrder({ userId, planId, amountInr }) {
 
 function verifyRazorpaySignature({ orderId, paymentId, signature }) {
   const secret = process.env.RAZORPAY_KEY_SECRET;
-  if (!secret || !orderId || !paymentId || !signature) return false;
+  if (!secret || !orderId || !paymentId || typeof signature !== "string" || !/^[a-f0-9]{64}$/i.test(signature)) return false;
   const expected = crypto.createHmac("sha256", secret).update(`${orderId}|${paymentId}`).digest();
-  const actual = Buffer.from(signature, "utf8");
+  const actual = Buffer.from(signature, "hex");
   if (expected.length !== actual.length) return false;
   return crypto.timingSafeEqual(expected, actual);
 }
@@ -1066,7 +1066,7 @@ app.post("/api/membership/verify", requireAuth, asyncRoute(async (req, res) => {
   }
   const transaction = db.prepare("SELECT * FROM payment_transactions WHERE user_id = ? AND order_id = ?").get(req.user.id, orderId || "");
   if (!transaction) throw new ApiError(404, "Payment order not found.");
-  if (transaction.plan_id !== plan.id || Number(transaction.amount) !== Number(plan.price_inr)) {
+  if (transaction.plan_id !== plan.id) {
     throw new ApiError(400, "The payment order does not match the selected membership plan.");
   }
   if (transaction.payment_status === "paid") {
@@ -1090,7 +1090,7 @@ app.post("/api/membership/verify", requireAuth, asyncRoute(async (req, res) => {
     activateMembership(req.user.id, plan.id, {
       paymentId,
       orderId: transaction.order_id,
-      amountPaid: Number(plan.price_inr),
+      amountPaid: Number(transaction.amount),
       currency: transaction.currency || "INR",
       status: "active"
     });

@@ -1,6 +1,6 @@
 # Draftly
 
-A responsive editorial blogging platform built from the existing HTML, CSS, and vanilla JavaScript site, with an Express API and SQLite persistence.
+A responsive editorial blogging platform built from the existing HTML, CSS, and vanilla JavaScript site. Production article content and media use Supabase; SQLite stores account mappings, sessions, memberships, payments, and local-development data.
 ## Demo video
 
 [![Watch the Draftly demo on YouTube](https://img.youtube.com/vi/TXyxLvZlJio/hqdefault.jpg)](https://www.youtube.com/watch?v=TXyxLvZlJio)
@@ -27,12 +27,14 @@ openssl rand -hex 32
 
 Never commit `.env`; it is ignored by Git. In Render, add `NODE_ENV=production`
 and a stable `SESSION_SECRET` generated with the command above. Render supplies
-`PORT` automatically. This app uses SQLite, not `DATABASE_URL`: attach a Render
-persistent disk mounted at `/var/data`, then set `DATABASE_PATH=/var/data/blogging-platform.sqlite`
-and `UPLOADS_PATH=/var/data/uploads` so both account/content data and uploaded
-images survive restarts and deploys. Without the disk, both are on ephemeral
-instance storage and can be lost. The SQLite database supports one app instance;
-do not scale this service to multiple instances sharing a local disk.
+`PORT` automatically. The application uses SQLite for account mappings, sessions,
+membership records and local-mode content. Attach a Render persistent disk
+mounted at `/var/data`, then set `DATABASE_PATH=/var/data/blogging-platform.sqlite`
+and `UPLOADS_PATH=/var/data/uploads`. Production content and images use
+Supabase Postgres and Storage when Supabase is configured. Without the disk,
+SQLite records and local-mode uploads are on ephemeral instance storage and can
+be lost. The SQLite session store supports one app instance; do not scale this
+service across instances with separate local disks.
 
 For a Render Web Service use build command `npm ci` and start command `npm start`.
 The production server trusts one proxy hop and uses `Secure`, `HttpOnly`, `SameSite=Lax`
@@ -49,17 +51,17 @@ The repository root is the project root for both services. Render settings are:
 - Node.js: `22` (also pinned by `.node-version` and `engines`)
 - Health Check Path: `/api/health`
 
-`render.yaml` provides those settings and a `/var/data` persistent disk for the app's current SQLite content, session store, and uploads. The application currently stores blog records and assets in SQLite/filesystem; adding Supabase Auth does not migrate those APIs to Supabase Postgres or Storage. The Render disk is required to preserve those records and sessions until that data layer is migrated. Render assigns `PORT`; the server binds `0.0.0.0`.
+`render.yaml` provides those settings and a `/var/data` persistent disk for SQLite sessions, account mappings, memberships, payments, and local uploads. Production content APIs use Supabase Postgres and article/profile images use Supabase Storage. Render assigns `PORT`; the server binds `0.0.0.0`.
 
-Set these Render environment values privately: `NODE_ENV=production`, `DATABASE_PATH=/var/data/blogging-platform.sqlite`, `UPLOADS_PATH=/var/data/uploads`, `SESSION_SECRET` (stable random value at least 32 characters), `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `PUBLIC_APP_URL` (the Vercel origin), `BACKEND_PUBLIC_URL` (the Render origin), and `FRONTEND_ORIGIN` (the Vercel origin). Render supplies `PORT`. Do not set secrets in `render.yaml` or commit `.env`.
+Set these Render environment values privately: `NODE_ENV=production`, `DATABASE_PATH=/var/data/blogging-platform.sqlite`, `UPLOADS_PATH=/var/data/uploads`, `SESSION_SECRET` (stable random value at least 32 characters), `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `PUBLIC_APP_URL` (the Vercel origin), `BACKEND_PUBLIC_URL` (the Render origin), and `FRONTEND_ORIGIN` (the Vercel origin). Keep `FRONTEND_API_PROXY=true` enabled so OAuth callbacks and API requests go through the Vercel same-origin rewrites and use same-site cookies. Render supplies `PORT`. Do not set secrets in `render.yaml` or commit `.env`.
 
-For Vercel, use Framework Preset **Other**, Root Directory `.`, Install Command `npm ci`, Build Command `npm run build`, and Output Directory `dist`. The public build-time variable `FRONTEND_API_URL` may override the configured default Render origin (`https://blogging-platform-zkur.onrender.com`). Any override must be an HTTPS origin without `/api` or another path. A missing value does not fall back to localhost; Vercel builds use the deployed Render origin. `scripts/build-frontend.js` copies the existing frontend structure to `dist/` and writes the public API origin into `runtime-config.json`; it never includes Supabase keys. The frontend uses credentialed CORS, and `/uploads/...` image URLs are normalized to Render.
+For Vercel, use Framework Preset **Other**, Root Directory `.`, Install Command `npm ci`, Build Command `npm run build`, and Output Directory `dist`. `scripts/build-frontend.js` copies the frontend structure to `dist/`; on Vercel, the runtime uses same-origin API paths and `vercel.json` proxies `/api`, `/auth`, and `/uploads` to Render. `FRONTEND_API_URL` is only relevant to non-proxied builds. No Supabase keys are included in frontend output.
 
 The Render service must allow the Vercel origin in `FRONTEND_ORIGIN`. `render.yaml` sets `BACKEND_PUBLIC_URL` to `https://blogging-platform-zkur.onrender.com`; keep it aligned with the service's public origin. Google OAuth and Supabase email redirects use `BACKEND_PUBLIC_URL/auth/callback`; after verification/reset the backend redirects to the Vercel frontend. Configure Supabase Auth's Site URL as the Vercel origin. For the most reliable cookie behavior, use custom Vercel and Render domains under the same registrable domain (for example `app.example.com` and `api.example.com`).
 
 ## Supabase schema setup
 
-The repository includes a Supabase CLI project config and an additive SQL migration in `supabase/migrations/`. Signup/login/recovery use Supabase Auth; the backend exchanges email OTP links and keeps access/refresh tokens in its server-side SQLite session store. The existing blog, comment, like, newsletter, and profile APIs still use the SQLite data store. The backend client reads `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SECRET_KEY` from the server environment; no Supabase key belongs in frontend files.
+The repository includes additive SQL migrations in `supabase/migrations/`. Signup/login/recovery use Supabase Auth; production article, comment, like, newsletter, and profile content uses Supabase Postgres, and uploads use the `blog-images` Storage bucket. The backend exchanges email OTP links and keeps access/refresh tokens in its server-side SQLite session store. It reads `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SECRET_KEY` from the server environment; no Supabase secret belongs in frontend files. Direct client writes to articles are revoked so all article writes pass through the backend sanitizer.
 
 Install the CLI on macOS with `brew install supabase/tap/supabase`, then:
 
@@ -105,7 +107,7 @@ The existing application pages are in `Frontend/pages/`, and their shared CSS, J
 
 The platform includes four annual membership plans: Free, Premium, Pro, and Ultra VIP. All paid plans are valid for 365 days and are activated only after a verified payment. The backend exposes `GET /api/membership/plans`, `GET /api/membership/me`, `POST /api/membership/checkout`, and `POST /api/membership/verify` so frontend pricing pages can display prices and unlock access after payment confirmation. Razorpay keys are configured via `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`, while `ADMIN_EMAILS` allows a trusted admin to update plan pricing from the backend.
 
-If Razorpay credentials are not configured, the app falls back to a local demo checkout flow so the annual plan selection and verification flow can still be tested without breaking the app. Real Razorpay verification remains enabled whenever the service credentials are provided. and tests are in `Backend/tests/`. Existing page URLs (such as `/index.html` and `/login.html`) and `/api` endpoints remain unchanged.
+Paid checkout requires `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`; without them, checkout returns an explicit unavailable response and no membership is activated. Payment signatures are verified before paid access is granted. Razorpay webhooks additionally require `RAZORPAY_WEBHOOK_SECRET`. Existing page URLs (such as `/index.html` and `/login.html`) and `/api` endpoints remain unchanged.
 The existing backend uses parameterized SQLite statements directly rather than an ORM/model layer. Its API handlers remain colocated with route registrations to avoid a behavior-changing rewrite during this filesystem reorganization; the requested `Backend/controllers/` and `Backend/models/` directories are ready for a future incremental extraction.
 
 ## Features
@@ -124,10 +126,10 @@ The existing backend uses parameterized SQLite statements directly rather than a
 
 ## Data and security notes
 
-- Supabase Auth is the source of truth for verified credentials; SQLite mirrors verified user profiles and remains the source of truth for articles, comments, likes, newsletter subscribers, and server-side sessions. Authentication does not trust localStorage.
+- Supabase Auth is the source of truth for verified credentials. In production, Supabase Postgres stores articles, comments, likes, newsletter subscribers, and profiles; SQLite stores app-user mappings, memberships, payments, audit records, and server-side sessions. Authentication does not trust localStorage.
 - Existing localStorage article/draft content can be imported from the sign-in flow. The old localStorage password is discarded; users must register again because it cannot be migrated safely.
 - Uploaded images are limited to JPG, PNG, and WebP files up to 5 MB and checked against their file signatures.
-- Article HTML is sanitized on the server before it is stored. Profile and comment text is rendered as text.
+- Article HTML is sanitized before storage and again when read from Supabase or rendered, including older records. Profile and comment text is rendered as text.
 - Configure HTTPS and a strong `SESSION_SECRET` before deployment. Session cookies are marked `Secure` when `NODE_ENV=production`.
 - The app is designed for a trusted single-instance deployment, not as a hardened public multi-tenant SaaS. Add operational monitoring, backups, email verification/recovery, and a production database/session service before broad public use.
 

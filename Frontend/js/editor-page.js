@@ -249,6 +249,18 @@
     input.click();
   };
 
+  document.querySelector(".toolbar")?.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.dataset.command) {
+      window.cmd(button.dataset.command, button.dataset.commandValue || null);
+    } else if (button.dataset.editorAction === "insert-link") {
+      window.insertLink();
+    } else if (button.dataset.editorAction === "upload-image") {
+      window.uploadImage();
+    }
+  });
+
   document.getElementById("publishBtn").addEventListener("click", () => save("published", true));
   document.getElementById("saveDraftBtn").addEventListener("click", () => save("draft"));
   document.getElementById("clearDraftBtn").addEventListener("click", async () => {
