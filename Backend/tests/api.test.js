@@ -396,12 +396,26 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
     body: { name: "Reader", email: "not-an-email", message: "Please help." }
   });
   assert.equal(invalidContact.response.status, 400);
-  const contact = await request("contact", {
+  const plainContact = await request("contact", {
     method: "POST",
-    body: { name: "Reader", email: "reader@example.com", message: "<script>alert(1)</script>Please help." }
+    body: { name: "Reader", email: "plain@example.com", message: "Please help." }
   });
-  assert.equal(contact.response.status, 201);
-  assert.equal(db.prepare("SELECT name, email, message FROM contact_messages").get().message, "alert(1)Please help.");
+  assert.equal(plainContact.response.status, 201);
+  assert.equal(db.prepare("SELECT message FROM contact_messages WHERE email = ?").get("plain@example.com").message, "Please help.");
+
+  const scriptedContact = await request("contact", {
+    method: "POST",
+    body: { name: "Reader", email: "scripted@example.com", message: "<script>alert(1)</script>Please help." }
+  });
+  assert.equal(scriptedContact.response.status, 201);
+  assert.equal(db.prepare("SELECT message FROM contact_messages WHERE email = ?").get("scripted@example.com").message, "Please help.");
+
+  const htmlContact = await request("contact", {
+    method: "POST",
+    body: { name: "Reader", email: "html@example.com", message: "<b>Keep this text</b><img src=x onerror=\"alert(1)\">" }
+  });
+  assert.equal(htmlContact.response.status, 201);
+  assert.equal(db.prepare("SELECT message FROM contact_messages WHERE email = ?").get("html@example.com").message, "Keep this text");
 
   const migrated = await request("migrate/local", {
     method: "POST",

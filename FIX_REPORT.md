@@ -1,19 +1,18 @@
 # Draftly Fix Report
 
-## Implemented
+## PR #13: `fix/draftly-v16`
 
-| Issue | Fix | Verification |
-|---|---|---|
-| SEC-001 | Enabled Helmet CSP and security headers instead of disabling CSP. | Integration test/build runs; inspect `/api/health` headers with a running server. |
-| SEC-002 | Added session-bound CSRF token issuance and `X-CSRF-Token` enforcement for mutating `/api` requests. Frontend API client obtains and retries CSRF tokens. | Added integration assertions for missing CSRF and passing mutations. |
-| SEC-003 | Production and logout cookies use HttpOnly session cookies and `SameSite=Lax`; secure is enabled in production. | OAuth, login and logout tests pass. |
-| DATA-001 | Added a dry-run/apply SQLite-to-Supabase migration script that refuses unmapped users and uses stable IDs. | Dry-run blocks safely when the SQLite database is absent. |
-| OPS-001 | Added Node watch mode, coverage command, ESLint and Prettier scripts. | Tests and build verify scripts; lint run performed separately. |
+- Contact messages are sanitized with `sanitize-html` using no allowed tags or attributes. Script elements and their contents are removed while safe text is retained. The sanitizer configuration was already correct; the failing assertion was outdated.
+- Updated the contact API integration coverage for ordinary text, script payload removal, and HTML/event-handler stripping.
+- Confirmed `.github/workflows/ci 2.yml` was identical to `.github/workflows/ci.yml` and removed the duplicate workflow, preventing duplicate CI runs.
+- Removed the confirmed numbered duplicate reports and source/test copies, all tracked generated `dist/` output, and `.DS_Store`. Added `.DS_Store` to `.gitignore`; generated `dist/` output was already ignored.
 
-## Remaining
+## Verification
 
-- Supabase Storage migration is supported by existing upload code but requires live credentials and an explicit approval to migrate files.
-- No live Supabase PostgreSQL migration was executed.
-- No live Redis/shared session store was added; SQLite server sessions remain for local compatibility.
-- Playwright browser tests were not added because the browser test dependency and approved browser runtime are not yet established.
-- Node.js 22 was declared but this audit shell ran Node.js 24.13.0.
+- On Node.js 22.24.0: `npm ci`, `npm run lint`, `npm test` (13 passed), `npm run test:coverage` (13 passed), and `npm run build` all passed.
+- All migrations applied twice to a fresh, isolated PostgreSQL 15.19 instance using local Supabase-compatible schema stubs. Assertions confirmed RLS on `contact_messages`, no client-role read grants, service-role insert access, and the blog-owner update policy.
+- No live Supabase project, credentials, paid services, or existing database records were accessed or changed.
+
+## Supabase Preview
+
+The PR's Supabase Preview check is reported as skipped and links to the project's Supabase Settings → Integrations page. The repository has no Supabase Preview workflow, and GitHub's check summary does not provide a more specific skip reason. No integration was enabled or security controls bypassed; this remains an account/project integration configuration item.

@@ -1,26 +1,25 @@
 # Draftly Test Report
 
-## Automated Results
+## Local Verification
+
+Environment: Node.js 22.24.0, npm 11.6.2, PostgreSQL 15.19.
 
 | Check | Result |
 |---|---|
-| `npm ci` | Pass |
-| `npm test` | 2 suites passed, 2 tests passed |
+| `npm ci` | Pass; 231 packages installed, 0 vulnerabilities reported |
+| `npm run lint` | Pass |
+| `npm test` | Pass; 13 tests, 0 failures |
+| `npm run test:coverage` | Pass; 13 tests, 0 failures |
+| Coverage | 76.53% lines, 58.29% branches, 72.76% functions |
 | `npm run build` | Pass |
-| `npm run migrate:supabase:dry-run` | Pass: safely blocked because no SQLite database exists in the current checkout |
-| `npm audit` | 0 vulnerabilities |
-| `npm run test:coverage` | Executed; line coverage 67.47%, branch 52.11%, function 61.06% |
+| Supabase migrations | Pass on a fresh isolated PostgreSQL 15.19 database; all migrations also replayed successfully |
 
-## Security Assertions
+The migration check provided local stand-ins for Supabase's `auth` and `storage` schemas. It asserted contact-message RLS and grants (no client-role reads, service-role inserts) and the blog-owner update policy. It did not connect to a Supabase project or modify live data.
 
-- Mutating API requests without a CSRF token return 403.
-- Login, logout and protected routes are exercised.
-- Cross-user article workflows are exercised.
-- Sanitized article content and invalid payload behavior are exercised.
+Contact-form regression coverage verifies that a normal message is preserved, `<script>` content is removed, and disallowed HTML plus event-handler attributes do not persist.
 
-## Blocked/Remaining
+## GitHub Checks and Limitations
 
-- Meaningful 80% backend coverage is not yet established.
-- Playwright end-to-end tests are not included.
-- Live PostgreSQL migration validation is blocked by missing database credentials and user approval.
-- Live Supabase Storage migration cannot be verified without target credentials.
+- The two failed `verify` runs came from duplicate, identical CI workflow files. The redundant workflow has been removed; the remaining workflow runs the same five npm checks.
+- Supabase Preview is reported as skipped, with a link to the project's Supabase Settings → Integrations page. GitHub does not expose a more specific skip reason in the status summary, and no Supabase Preview workflow is present in this repository. No paid service or security bypass was enabled.
+- Isolated PostgreSQL validation checks SQL compatibility and selected security properties, but is not a substitute for a live Supabase preview deployment.
