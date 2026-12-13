@@ -196,7 +196,13 @@ function buildFrontend(env = process.env, output = defaultOutput) {
     ]
       .filter((link) => !html.includes(link))
       .join("\n  ");
-    const headAdditions = [...socialTags, pwaLinks]
+    
+    // Add Vercel Speed Insights script
+    const speedInsightsScript = env.VERCEL && !html.includes('/_vercel/speed-insights/script.js')
+      ? '<script>\n    window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };\n  </script>\n  <script defer src="/_vercel/speed-insights/script.js"></script>'
+      : '';
+    
+    const headAdditions = [...socialTags, pwaLinks, speedInsightsScript]
       .filter(Boolean)
       .join("\n  ");
     if (headAdditions && /<\/head>/i.test(html))
