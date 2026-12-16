@@ -422,8 +422,16 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
   assert.deepEqual((await request(`blogs/${draftId}/engagement`)).payload, {
     likeCount: 0,
     commentCount: 0,
-    liked: false
+    liked: false,
+    bookmarked: false
   });
+
+  const savedArticle = await request(`blogs/${draftId}/bookmark`, { method: "POST" }, ownerCookie);
+  assert.equal(savedArticle.response.status, 200);
+  assert.equal(savedArticle.payload.bookmarked, true);
+  assert.equal((await request(`blogs/${draftId}/engagement`, {}, ownerCookie)).payload.bookmarked, true);
+  const removedBookmark = await request(`blogs/${draftId}/bookmark`, { method: "POST" }, ownerCookie);
+  assert.equal(removedBookmark.payload.bookmarked, false);
 
   const comment = await request(`blogs/${draftId}/comments`, {
     method: "POST",

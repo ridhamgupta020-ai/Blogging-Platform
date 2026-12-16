@@ -41,7 +41,7 @@ function createClient() {
         return Promise.resolve({
           data: table === "blogs" ? { id: blogId, status: "published" } :
             table === "categories" ? { id: "category-id" } :
-              table === "likes" ? { blog_id: blogId } : null,
+              table === "likes" || table === "bookmarks" ? { blog_id: blogId } : null,
           error: null
         });
       },
@@ -112,8 +112,17 @@ test("Supabase public aggregate RPCs return bounded platform data", async () => 
   assert.deepEqual(await store.getEngagement(blogId, "viewer-id"), {
     likeCount: 42,
     commentCount: 17,
-    liked: true
+    liked: true,
+    bookmarked: true
   });
+});
+
+test("Supabase bookmarks are private, idempotent toggles", async () => {
+  const client = createClient();
+  const store = createSupabaseContent(client, ApiError, () => ".png");
+
+  assert.deepEqual(await store.bookmark(blogId, "viewer-id"), { bookmarked: false });
+  assert.ok(client.calls.some((call) => call.table === "bookmarks" && call.method === "filters"));
 });
 
 test("Supabase article mapping sanitizes content returned from direct database writes", () => {
