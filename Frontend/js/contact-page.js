@@ -15,13 +15,16 @@ if (contactForm && contactStatus) {
 
     submitButton.disabled = true;
     contactStatus.textContent = "Sending your message...";
+    contactStatus.className = "contact-status";
 
     try {
       const result = await window.PlatformAPI.request("contact", { method: "POST", body });
       contactForm.reset();
       contactStatus.textContent = result.message;
+      contactStatus.classList.add("success");
     } catch (error) {
       contactStatus.textContent = error.message || "Your message could not be sent. Please try again.";
+      contactStatus.classList.add("error");
     } finally {
       submitButton.disabled = false;
     }
