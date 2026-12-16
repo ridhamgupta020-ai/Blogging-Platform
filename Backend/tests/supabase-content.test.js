@@ -29,6 +29,8 @@ function createClient() {
     const filters = [];
     const builder = {
       select(...args) { calls.push({ table, method: "select", args }); return this; },
+      insert(...args) { calls.push({ table, method: "insert", args }); return this; },
+      delete(...args) { calls.push({ table, method: "delete", args }); return this; },
       eq(...args) { filters.push(["eq", ...args]); return this; },
       neq(...args) { filters.push(["neq", ...args]); return this; },
       ilike(...args) { filters.push(["ilike", ...args]); return this; },
