@@ -851,7 +851,10 @@ app.get("/api/blogs/:id/engagement", asyncRoute(async (req, res, next) => {
   const liked = req.session.userId
     ? Boolean(db.prepare("SELECT 1 FROM likes WHERE blog_id = ? AND user_id = ?").get(id, req.session.userId))
     : false;
-  res.json({ likeCount: likes, commentCount: comments, liked });
+  const bookmarked = req.session.userId
+    ? Boolean(db.prepare("SELECT 1 FROM bookmarks WHERE blog_id = ? AND user_id = ?").get(id, req.session.userId))
+    : false;
+  res.json({ likeCount: likes, commentCount: comments, liked, bookmarked });
 }));
 
 app.post("/api/blogs", requireAuth, asyncRoute(async (req, res, next) => {
@@ -1224,6 +1227,20 @@ app.post("/api/blogs/:id/like", requireAuth, asyncRoute(async (req, res, next) =
   else db.prepare("INSERT INTO likes (user_id, blog_id) VALUES (?, ?)").run(req.user.id, id);
   const likes = db.prepare("SELECT COUNT(*) AS count FROM likes WHERE blog_id = ?").get(id).count;
   res.json({ liked: !existing, likes });
+}));
+
+app.post("/api/blogs/:id/bookmark", requireAuth, asyncRoute(async (req, res, next) => {
+  if (useSupabaseContent) {
+    return res.json(await contentStore.bookmark(requireSupabaseId(req.params.id, "article"), req.user.supabase_user_id));
+  }
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return next(new ApiError(400, "Invalid article."));
+  const blog = db.prepare("SELECT id FROM blogs WHERE id = ? AND status = 'published'").get(id);
+  if (!blog) return next(new ApiError(404, "Article not found."));
+  const existing = db.prepare("SELECT 1 FROM bookmarks WHERE user_id = ? AND blog_id = ?").get(req.user.id, id);
+  if (existing) db.prepare("DELETE FROM bookmarks WHERE user_id = ? AND blog_id = ?").run(req.user.id, id);
+  else db.prepare("INSERT INTO bookmarks (user_id, blog_id) VALUES (?, ?)").run(req.user.id, id);
+  res.json({ bookmarked: !existing });
 }));
 
 app.get("/api/blogs/:id/comments", asyncRoute(async (req, res, next) => {

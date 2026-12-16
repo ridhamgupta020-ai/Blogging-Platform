@@ -146,6 +146,28 @@
         like.disabled = false;
       }
     });
+    const bookmark = document.createElement("button");
+    bookmark.type = "button";
+    bookmark.className = "bookmark-button";
+    bookmark.setAttribute("aria-pressed", String(Boolean(blog.bookmarked)));
+    const renderBookmark = (saved) => {
+      bookmark.innerHTML = `<span aria-hidden="true">${saved ? "▰" : "▱"}</span><span>${saved ? "Saved" : "Save"}</span>`;
+      bookmark.setAttribute("aria-pressed", String(saved));
+    };
+    renderBookmark(Boolean(blog.bookmarked));
+    bookmark.addEventListener("click", async () => {
+      bookmark.disabled = true;
+      try {
+        const result = await api.request(`blogs/${blog.id}/bookmark`, { method: "POST" });
+        renderBookmark(result.bookmarked);
+        api.notice(result.bookmarked ? "Article saved privately." : "Article removed from saved stories.", "success");
+      } catch (error) {
+        if (error.status === 401) return api.redirectToLogin();
+        api.notice(error.message, "error");
+      } finally {
+        bookmark.disabled = false;
+      }
+    });
     const share = document.createElement("button");
     share.type = "button";
     share.innerHTML = '<span aria-hidden="true">↗</span><span>Copy Article Link</span>';
@@ -157,7 +179,7 @@
         api.notice(error.message || "Your browser couldn't copy the article link.", "error");
       }
     });
-    actions.append(like, share);
+    actions.append(like, bookmark, share);
     mountInteractiveSection(actions);
 
     const commentSection = document.createElement("section");

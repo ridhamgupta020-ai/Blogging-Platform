@@ -216,16 +216,20 @@ function createSupabaseContent(client, ApiError, imageExtension) {
       "Article lookup"
     );
     if (!found.data) throw new ApiError(404, "Article not found.");
-    const [counts, viewerLikes] = await Promise.all([
+    const [counts, viewerLikes, viewerBookmark] = await Promise.all([
       unwrap(client.rpc("get_blog_engagement_counts", { blog_ids: [id] }), "Article engagement lookup"),
       viewerId
         ? unwrap(client.from("likes").select("blog_id").eq("user_id", viewerId).eq("blog_id", id).maybeSingle(), "Your like lookup")
+        : Promise.resolve({ data: null }),
+      viewerId
+        ? unwrap(client.from("bookmarks").select("blog_id").eq("user_id", viewerId).eq("blog_id", id).maybeSingle(), "Your bookmark lookup")
         : Promise.resolve({ data: null })
     ]);
     return {
       likeCount: Number(counts.data?.[0]?.likes) || 0,
       commentCount: Number(counts.data?.[0]?.comments) || 0,
-      liked: Boolean(viewerLikes.data)
+      liked: Boolean(viewerLikes.data),
+      bookmarked: Boolean(viewerBookmark.data)
     };
   }
 
@@ -359,6 +363,15 @@ function createSupabaseContent(client, ApiError, imageExtension) {
     return { liked: !existing.data, likes: count.count || 0 };
   }
 
+  async function bookmark(id, userId) {
+    const article = await unwrap(client.from("blogs").select("id").eq("id", id).eq("status", "published").maybeSingle(), "Article lookup");
+    if (!article.data) throw new ApiError(404, "Article not found.");
+    const existing = await unwrap(client.from("bookmarks").select("blog_id").eq("blog_id", id).eq("user_id", userId).maybeSingle(), "Bookmark lookup");
+    if (existing.data) await unwrap(client.from("bookmarks").delete().eq("blog_id", id).eq("user_id", userId), "Bookmark removal");
+    else await unwrap(client.from("bookmarks").insert({ blog_id: id, user_id: userId }), "Bookmark create");
+    return { bookmarked: !existing.data };
+  }
+
   async function listComments(blogId, viewerId) {
     const article = await unwrap(client.from("blogs").select("id").eq("id", blogId).eq("status", "published").maybeSingle(), "Article lookup");
     if (!article.data) throw new ApiError(404, "Article not found.");
@@ -398,7 +411,7 @@ function createSupabaseContent(client, ApiError, imageExtension) {
     if (result.error) { const failure = new ApiError(503, "Subscription could not be saved. Please try again."); failure.cause = result.error; throw failure; }
   }
 
-  return { listBlogs, listCategories, listTags, listSitemapBlogs, getBlog, getEngagement, getBlogBySlug, getRelated, saveBlog, deleteBlog, uploadImage, getProfile, upsertProfile, updateProfile, getStats, getDashboardCounts, like, listComments, addComment, editComment, deleteComment, subscribe, submitContact, mapBlog };
+  return { listBlogs, listCategories, listTags, listSitemapBlogs, getBlog, getEngagement, getBlogBySlug, getRelated, saveBlog, deleteBlog, uploadImage, getProfile, upsertProfile, updateProfile, getStats, getDashboardCounts, like, bookmark, listComments, addComment, editComment, deleteComment, subscribe, submitContact, mapBlog };
 }
 
 module.exports = { createSupabaseContent };

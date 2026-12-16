@@ -52,6 +52,13 @@ db.exec(`
     PRIMARY KEY (user_id, blog_id)
   );
 
+  CREATE TABLE IF NOT EXISTS bookmarks (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    blog_id INTEGER NOT NULL REFERENCES blogs(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, blog_id)
+  );
+
   CREATE TABLE IF NOT EXISTS newsletter_subscribers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     email TEXT NOT NULL COLLATE NOCASE UNIQUE,
@@ -173,6 +180,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS blogs_status_published_idx ON blogs(status, published_at DESC);
   CREATE INDEX IF NOT EXISTS blogs_user_status_idx ON blogs(user_id, status, updated_at DESC);
   CREATE INDEX IF NOT EXISTS comments_blog_created_idx ON comments(blog_id, created_at);
+  CREATE INDEX IF NOT EXISTS bookmarks_user_created_idx ON bookmarks(user_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS newsletter_created_idx ON newsletter_subscribers(created_at DESC);
   CREATE INDEX IF NOT EXISTS sessions_expiry_idx ON sessions(expires_at);
   CREATE UNIQUE INDEX IF NOT EXISTS user_memberships_user_idx ON user_memberships(user_id);
