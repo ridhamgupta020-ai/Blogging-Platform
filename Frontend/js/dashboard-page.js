@@ -9,6 +9,22 @@
   pagination.setAttribute("aria-label", "Dashboard article pages");
   list.after(pagination);
   let dashboardPage = 1;
+  let articleFilter = "all";
+
+  function applyArticleFilter(filter) {
+    articleFilter = filter;
+    document.querySelectorAll("[data-article-filter]").forEach((button) => {
+      const active = button.dataset.articleFilter === filter;
+      button.classList.toggle("active", active);
+      button.classList.toggle("active-filter", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    list.querySelectorAll(".dashboard-article").forEach((article) => {
+      article.hidden = filter !== "all" && article.dataset.status !== filter;
+    });
+    const heading = document.getElementById("recentBlogsTitle");
+    if (heading) heading.textContent = filter === "all" ? "Recent articles" : filter === "draft" ? "Drafts" : "Published articles";
+  }
 
   function makeButton(label, action) {
     const button = document.createElement("button");
@@ -27,6 +43,7 @@
   function renderBlog(blog) {
     const card = document.createElement("article");
     card.className = "blog dashboard-article";
+    card.dataset.status = blog.status;
     const body = document.createElement("div");
     body.className = "dashboard-article-body";
     const headingRow = document.createElement("div");
@@ -184,6 +201,7 @@
         result.blogs.forEach((blog) => list.append(renderBlog(blog)));
       }
       renderPagination(dashboardPage, result.pages || 0);
+      applyArticleFilter(articleFilter);
     } catch (error) {
       if (error.status === 401) {
         location.href = "/login.html?next=%2Fdashboard.html";
@@ -194,6 +212,10 @@
       list.removeAttribute("aria-busy");
     }
   }
+
+  document.querySelectorAll("[data-article-filter]").forEach((button) => {
+    button.addEventListener("click", () => applyArticleFilter(button.dataset.articleFilter || "all"));
+  });
 
   try {
     await api.importLegacyBrowserData();

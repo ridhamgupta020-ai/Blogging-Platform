@@ -77,7 +77,7 @@
       } catch {
       }
     });
-    document.querySelectorAll(".nav-links,.nav-group,.profile-nav,.pricing-nav-center,header nav:not(.pricing-nav)").forEach((nav) => {
+    document.querySelectorAll(".nav-links:not(#dashboardNav):not(#navLinks),.nav-group,.profile-nav,.pricing-nav-center,header nav:not(.pricing-nav):not(#dashboardNav):not(#navLinks)").forEach((nav) => {
       const anchors = [...nav.querySelectorAll("a")];
       const routeFor = (anchor) => {
         try { return new URL(anchor.getAttribute("href"), location.href).pathname; } catch { return ""; }
