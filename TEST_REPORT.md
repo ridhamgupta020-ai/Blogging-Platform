@@ -2,21 +2,20 @@
 
 ## Local verification
 
-**Runtime:** Node.js 22.x (the supported project/CI runtime). The SQLite-native module was compiled and all SQLite checks were run under Node.js 22.
+**Fresh workspace verification (2026-12-16):** Node.js 24.13.0 / npm 11.6.2. The supported project and CI runtime remains Node.js 22.x, so CI on Node 22 is still the release authority.
 
 | Check | Result |
 |---|---|
-| `npm ci` | Pass; 231 packages installed; npm printed a deprecation warning for ESLint 9.39.5 |
+| `npm ci` | Pass; 232 packages installed; npm warned that the local Node 24 runtime differs from the required Node 22.x and that ESLint 9.39.5 is deprecated |
 | `npm run lint` | Pass |
-| `npm test` | Pass; 26 tests, 0 failures |
-| `npm run test:coverage` | Pass; 26 tests, 0 failures; current floor enforced |
-| Coverage (lines / branches / functions) | **82.87% / 60.56% / 80.55%** |
-| `npm audit` | Pass; 0 known vulnerabilities |
+| `npm test` | Pass; 27 tests, 0 failures (run with localhost socket permission) |
+| `npm run test:coverage` | **Fail**; all 27 tests pass, but the configured coverage thresholds are not met |
+| Coverage (lines / branches / functions) | **77.30% / 54.32% / 75.16%** |
+| `npm audit` | Pass after lockfile-only update of transitive `semver` 7.8.5 to 7.8.6; 0 known vulnerabilities |
 | `npm run build` | Pass |
-| `npm run migrate:supabase:dry-run` | Pass; read-only inventory, no Supabase connection or writes |
-| `git diff --check` | Pass |
+| `npm run migrate:supabase:dry-run` | Blocked safely; this fresh checkout has no `blogging-platform.sqlite` source file, so no inventory or writes occurred |
 
-Coverage enforcement in `package.json` currently uses a progress floor of 82% lines, 60% branches, and 80% functions. The requested 90% in all three metrics is not met; issue #16 remains open. Production modules were not excluded.
+Coverage enforcement in `package.json` uses a progress floor of 82% lines, 60% branches, and 80% functions. This checkout currently misses that floor as well as the requested 90% target; issue #16 remains open. Production modules were not excluded. The higher historical measurements later in this document are retained as prior-run evidence, not current results.
 
 ## Tracked test findings
 

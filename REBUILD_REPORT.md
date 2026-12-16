@@ -14,4 +14,10 @@ Branch: `feature/draftly-v2-rebuild`
 | Notifications, follows, revisions, analytics, admin | PENDING | No fake controls or analytics added. |
 | Production migration/deployment | BLOCKED | Requires owner approval, backup, schema reconciliation, credentials, and deployment access. |
 
+## Fresh verification
+
+On 2026-12-16, `npm test` passed all 27 tests, lint passed, and the frontend build passed. Coverage ran all tests successfully but failed its configured gate at 77.30% lines, 54.32% branches, and 75.16% functions. The migration dry-run failed closed because this fresh checkout does not contain the ignored SQLite source database. `npm audit` reports zero known vulnerabilities after a lockfile-only transitive `semver` update.
+
+The verification host used Node.js 24.13.0 while the repository requires Node.js 22.x. CI on the pinned Node 22 runtime remains required before review or merge.
+
 No production database was modified and no existing IDs or content were rewritten.

@@ -44,6 +44,8 @@ No live production database, account, secret, OAuth provider, payment, or paid s
 - Supabase payment, webhook, audit, and migration tables are restricted to `service_role`; isolated tests check grants and RLS.
 - `npm audit` completed with zero reported vulnerabilities for the dependency tree at validation time.
 
+Fresh verification on 2026-12-16 initially found one moderate transitive `semver` ReDoS advisory in the `better-sqlite3` install-tool chain. A lockfile-only update moved `semver` from 7.8.5 to 7.8.6; a subsequent audit reported zero known vulnerabilities. No direct application dependency or runtime behavior changed.
+
 ## Residual risk and verification boundary
 
 - The Supabase grant migration is not live; production grants and stored content were not queried. Do not mark the production XSS risk resolved until the migration is applied and verified with approval and a backup.
