@@ -34,6 +34,7 @@
   let savePromise = null;
   let isPublishing = false;
   let isClearing = false;
+  let hasUnsavedChanges = false;
   const state = document.getElementById("saveState");
   const previewModal = document.getElementById("previewModal");
   const previewBody = document.getElementById("previewBody");
@@ -123,6 +124,7 @@
       blogId = result.blog.id;
       document.getElementById("lastSaved").textContent = new Date(result.blog.updatedAt).toLocaleString();
       setSaveState(status === "published" ? "Published" : "Draft saved");
+      hasUnsavedChanges = false;
       if (redirect) {
         location.href = status === "published"
           ? result.blog.slug ? `/blog/${encodeURIComponent(result.blog.slug)}` : `/blog.html?id=${encodeURIComponent(blogId)}`
@@ -142,6 +144,7 @@
   function scheduleSave() {
     if (isPublishing || isClearing) return;
     setSaveState("Unsaved changes");
+    hasUnsavedChanges = true;
     updateStats();
     window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => save("draft"), 1000);
@@ -173,6 +176,12 @@
   fields.coverInput.addEventListener("change", async () => {
     const file = fields.coverInput.files?.[0];
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      fields.coverInput.value = "";
+      setSaveState("Cover images must be 5 MB or smaller", true);
+      api.notice("Choose a JPG, PNG, or WebP image up to 5 MB.", "error");
+      return;
+    }
     const fileName = document.getElementById("coverFileName");
     if (fileName) fileName.textContent = file.name;
     try {
@@ -203,6 +212,7 @@
     document.execCommand(command, false, value);
     updateStats();
     scheduleSave();
+    updateToolbarState();
   };
   window.applyTemplate = () => {
     const select = document.getElementById("templateSelect");
@@ -221,6 +231,23 @@
       scheduleSave();
     }
   };
+  document.getElementById("templateSelect")?.addEventListener("change", window.applyTemplate);
+
+  function updateToolbarState() {
+    document.querySelectorAll(".toolbar [data-command][aria-pressed]").forEach((button) => {
+      let active = false;
+      try {
+        active = button.dataset.command === "formatBlock"
+          ? document.queryCommandValue("formatBlock").toLowerCase() === button.dataset.commandValue
+          : document.queryCommandState(button.dataset.command);
+      } catch {
+        active = false;
+      }
+      button.setAttribute("aria-pressed", String(active));
+    });
+  }
+  fields.content.addEventListener("keyup", updateToolbarState);
+  fields.content.addEventListener("mouseup", updateToolbarState);
   window.insertLink = () => {
     const url = prompt("Enter a link URL");
     if (!url) return;
@@ -281,6 +308,7 @@
     setSaveState("Cleared");
     updateStats();
     isClearing = false;
+    hasUnsavedChanges = false;
   });
   document.getElementById("previewBtn").addEventListener("click", () => {
     previewBody.replaceChildren();
@@ -318,6 +346,11 @@
       document.getElementById("previewBtn").click();
     }
     if (event.key === "Escape" && !previewModal.hidden) previewModal.hidden = true;
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (!hasUnsavedChanges || isPublishing || isClearing) return;
+    event.preventDefault();
+    event.returnValue = "";
   });
 
   if (blogId) {

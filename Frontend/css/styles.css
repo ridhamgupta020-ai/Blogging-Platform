@@ -2462,6 +2462,11 @@ button,select,a,summary { min-height:44px; }
 button { color:var(--ink); }
 .status.error,.contact-status.error { color:#9f2d32!important; }
 .status.success,.contact-status.success { color:#2f6a3d!important; }
+.toolbar button[aria-pressed="true"] { border-color:var(--violet)!important; background:var(--lavender)!important; color:var(--ink)!important; box-shadow:inset 0 0 0 1px var(--violet); }
+.feature-icon { display:grid; width:48px; height:48px; place-items:center; margin-bottom:18px; border-radius:15px; background:var(--lavender); color:var(--ink); }
+.feature-icon svg { width:25px; height:25px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.feature-icon.planned { background:var(--sand); }
+.feature-card h3 small { display:inline-flex; margin-left:7px; padding:3px 7px; border-radius:999px; background:var(--sand); color:var(--ink-muted)!important; font:700 .65rem/1 "DM Sans",sans-serif!important; letter-spacing:.04em; text-transform:uppercase; vertical-align:middle; }
 
 /* Home: warm photo hero, scrapbook tabs, calm feature bands and gallery. */
 body:has(.soft-home) { background:var(--cream)!important; }

@@ -1,5 +1,7 @@
 # Draftly Performance and Frontend Report
 
+> Verification update (2026-12-16): `npm run build` passed after the UI fixes. Generated Explore covers use fixed intrinsic dimensions, 16:9 presentation, lazy loading, and async decoding. Live Lighthouse, LCP, CLS, and INP measurements remain BLOCKED; no numeric target is claimed as passed.
+
 ## Verified observations
 
 - Production frontend home page loaded in a browser at a 390px viewport. `document.documentElement.scrollWidth` equaled `innerWidth` (390px), and a main landmark was present.
