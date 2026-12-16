@@ -4,6 +4,8 @@
 
 **Status: Not approved for a production database cutover.** The branch adds safe migration preparation and validates important local flows, but does not retire SQLite, achieve the 90% coverage target, or verify all live integrations. Do not remove the Render SQLite disk, run a production migration, or promote this branch as a database cutover without owner approval and verified backups.
 
+Fresh verification on `feature/draftly-v2-rebuild` (2026-12-16) supersedes the command counts below where they conflict: 27 tests pass, lint and build pass, but coverage fails at 77.30% lines / 54.32% branches / 75.16% functions. The local migration inventory is blocked because the ignored SQLite source database is not present in this checkout. The dependency audit is clean after a lockfile-only transitive advisory fix. These results were produced on Node.js 24.13.0; the pinned Node.js 22 CI run is still required.
+
 Work is on `fix/draftly-final-production`, created from fetched `main`. PR #15 was inspected and is empty (`changed_files=0`, no additions/deletions); recommend closing it rather than merging an empty changeset. PRs #18 and #21 remain preserved in the base branch. No merge or production migration was performed.
 
 ## Verified work and issue status

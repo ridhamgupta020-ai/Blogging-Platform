@@ -42,7 +42,8 @@ test("authenticated blog workflows persist and enforce ownership", async (t) => 
   assert.match(homeHtml, /"@type":"WebSite"/);
   assert.match(homeHtml, /"@type":"Organization"/);
   assert.match(homeHtml, /free blogging platform for creators/i);
-  assert.match(homeHtml, /class="soft-home"/);
+  assert.match(homeHtml, /class="v2-home"/);
+  assert.match(homeHtml, /href="\/css\/draftly-v2\.css"/);
 
   const robotsResponse = await fetch(`${origin}/robots.txt`);
   assert.equal(robotsResponse.status, 200);

@@ -14,6 +14,7 @@ const VERCEL_BACKEND_ORIGIN = "https://blogging-platform-zkur.onrender.com";
 const requiredOutput = [
   "index.html",
   "css/style.css",
+  "css/draftly-v2.css",
   "js/api.js",
   "js/platform.js",
   "images/1.jpg",
